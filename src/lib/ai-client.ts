@@ -19,18 +19,27 @@ export type ClientAiConfig = {
 
 /** Available models */
 export const AI_MODELS = [
-  // Low cost (reliable with credit)
+  // Free models (OpenRouter $0)
+  { id: "openrouter/free", name: "Router Gratis Automático", provider: "OpenRouter", speed: "Rápido", cost: "Gratis" },
+  { id: "google/gemma-4-31b-it:free", name: "Gemma 4 31B", provider: "Google", speed: "Medio", cost: "Gratis" },
+  { id: "google/gemma-4-26b-a4b-it:free", name: "Gemma 4 26B", provider: "Google", speed: "Rápido", cost: "Gratis" },
+  { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning", provider: "NVIDIA", speed: "Rápido", cost: "Gratis" },
+  { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", name: "Nemotron 3 Nano 30B", provider: "NVIDIA", speed: "Rápido", cost: "Gratis" },
+  { id: "baidu/ernie-5.5-flash-preview:free", name: "ERNIE 5.5 Flash", provider: "Baidu", speed: "Rápido", cost: "Gratis" },
+  // Low cost (paid)
   { id: "openai/gpt-4o-mini", name: "GPT-4o Mini", provider: "OpenAI", speed: "Rápido", cost: "$" },
+  { id: "google/gemini-2.5-flash-lite", name: "Gemini 2.5 Flash Lite", provider: "Google", speed: "Muy rápido", cost: "$" },
   { id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash", provider: "Google", speed: "Rápido", cost: "$" },
-  { id: "anthropic/claude-haiku-4.5", name: "Claude Haiku 4.5", provider: "Anthropic", speed: "Rápido", cost: "$" },
   { id: "deepseek/deepseek-chat-v3.1", name: "DeepSeek V3.1", provider: "DeepSeek", speed: "Rápido", cost: "$" },
+  { id: "anthropic/claude-haiku-4.5", name: "Claude Haiku 4.5", provider: "Anthropic", speed: "Rápido", cost: "$" },
+  { id: "openai/gpt-4.1-mini", name: "GPT-4.1 Mini", provider: "OpenAI", speed: "Rápido", cost: "$" },
   { id: "openrouter/auto", name: "OpenRouter Auto", provider: "OpenRouter", speed: "Rápido", cost: "$" },
-  // Mid cost
+  // Mid cost (paid)
   { id: "openai/gpt-4o", name: "GPT-4o", provider: "OpenAI", speed: "Medio", cost: "$$" },
   { id: "anthropic/claude-sonnet-4.5", name: "Claude Sonnet 4.5", provider: "Anthropic", speed: "Medio", cost: "$$" },
+  { id: "anthropic/claude-sonnet-4.6", name: "Claude Sonnet 4.6", provider: "Anthropic", speed: "Medio", cost: "$$" },
   { id: "google/gemini-2.5-pro", name: "Gemini 2.5 Pro", provider: "Google", speed: "Medio", cost: "$$" },
-  { id: "mistralai/mistral-large", name: "Mistral Large", provider: "Mistral", speed: "Medio", cost: "$$" },
-  // Premium
+  // Premium (paid)
   { id: "anthropic/claude-opus-4.5", name: "Claude Opus 4.5", provider: "Anthropic", speed: "Lento", cost: "$$$" },
 ];
 

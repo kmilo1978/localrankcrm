@@ -4,6 +4,12 @@ import { useState } from "react";
 import { Eye, EyeOff, Check, AlertCircle, Loader2 } from "lucide-react";
 import { normalizeBaseUrl } from "@/lib/ai-client";
 
+type ModelOption = {
+  id: string;
+  label: string;
+  tier: "free" | "paid";
+};
+
 type Provider = {
   id: string;
   name: string;
@@ -11,16 +17,40 @@ type Provider = {
   baseUrl: string;
   docsUrl: string;
   models: string[];
+  modelOptions?: ModelOption[];
 };
+
+const OPENROUTER_MODELS: ModelOption[] = [
+  // Gratis ($0)
+  { id: "openrouter/free", label: "Router Gratis Automático (Gratis)", tier: "free" },
+  { id: "google/gemma-4-31b-it:free", label: "Google Gemma 4 31B (Gratis)", tier: "free" },
+  { id: "google/gemma-4-26b-a4b-it:free", label: "Google Gemma 4 26B (Gratis)", tier: "free" },
+  { id: "nvidia/nemotron-3.5-lightning:free", label: "NVIDIA Nemotron 3.5 Lightning (Gratis)", tier: "free" },
+  { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", label: "NVIDIA Nemotron 3 Nano 30B (Gratis)", tier: "free" },
+  { id: "baidu/ernie-5.5-flash-preview:free", label: "Baidu ERNIE 5.5 Flash (Gratis)", tier: "free" },
+  // Pagos (con crédito)
+  { id: "openai/gpt-4o-mini", label: "OpenAI GPT-4o Mini (Pago · $)", tier: "paid" },
+  { id: "google/gemini-2.5-flash-lite", label: "Google Gemini 2.5 Flash Lite (Pago · $)", tier: "paid" },
+  { id: "google/gemini-2.5-flash", label: "Google Gemini 2.5 Flash (Pago · $)", tier: "paid" },
+  { id: "deepseek/deepseek-chat-v3.1", label: "DeepSeek V3.1 (Pago · $)", tier: "paid" },
+  { id: "anthropic/claude-haiku-4.5", label: "Claude Haiku 4.5 (Pago · $)", tier: "paid" },
+  { id: "openai/gpt-4.1-mini", label: "OpenAI GPT-4.1 Mini (Pago · $)", tier: "paid" },
+  { id: "anthropic/claude-sonnet-4.5", label: "Claude Sonnet 4.5 (Pago · $$)", tier: "paid" },
+  { id: "anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6 (Pago · $$)", tier: "paid" },
+  { id: "openai/gpt-4o", label: "OpenAI GPT-4o (Pago · $$)", tier: "paid" },
+  { id: "google/gemini-2.5-pro", label: "Google Gemini 2.5 Pro (Pago · $$)", tier: "paid" },
+  { id: "openrouter/auto", label: "OpenRouter Auto Router (Pago)", tier: "paid" },
+];
 
 const AI_PROVIDERS: Provider[] = [
   {
     id: "openrouter",
     name: "OpenRouter",
-    description: "Acceso unificado a cientos de modelos (Claude, GPT, Llama, Mistral, etc.)",
+    description: "Acceso unificado a modelos gratis ($0) y pagos (Claude, GPT, Gemini, DeepSeek, Gemma)",
     baseUrl: "https://openrouter.ai/api/v1",
     docsUrl: "https://openrouter.ai/docs",
-    models: ["openai/gpt-4o-mini", "google/gemini-2.5-flash", "anthropic/claude-sonnet-4.5", "openai/gpt-4o", "openrouter/auto"],
+    models: OPENROUTER_MODELS.map((m) => m.id),
+    modelOptions: OPENROUTER_MODELS,
   },
   {
     id: "openai",
@@ -176,6 +206,7 @@ export default function AIProvidersPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
+  const [tierFilter, setTierFilter] = useState<"all" | "free" | "paid">("all");
 
   function updateConfig(providerId: string, field: keyof ProviderConfig, value: string | boolean) {
     setConfigs((prev) => ({
@@ -212,6 +243,10 @@ export default function AIProvidersPage() {
         const stored = JSON.parse(localStorage.getItem("localrank_ai_providers") || "{}");
         stored[providerId] = normalizedCfg;
         localStorage.setItem("localrank_ai_providers", JSON.stringify(stored));
+        if (normalizedCfg.enabled && normalizedCfg.model) {
+          localStorage.setItem("localrank_default_ai_model", normalizedCfg.model);
+          setDefaultModel(normalizedCfg.model);
+        }
       } catch {}
     }
     setSaved(providerId);
@@ -289,7 +324,15 @@ export default function AIProvidersPage() {
   }
 
   // Collect all available models from enabled providers
-  const availableModels = AI_PROVIDERS.filter(p => configs[p.id]?.enabled).flatMap(p => p.models.map(m => ({ provider: p.name, model: m })));
+  const availableModels = AI_PROVIDERS.filter((p) => configs[p.id]?.enabled).flatMap((p) =>
+    p.modelOptions
+      ? p.modelOptions.map((opt) => ({
+          provider: p.name,
+          model: opt.id,
+          label: opt.label,
+        }))
+      : p.models.map((m) => ({ provider: p.name, model: m, label: m }))
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -323,7 +366,7 @@ export default function AIProvidersPage() {
           <div className="flex items-center gap-3">
             <select value={defaultModel} onChange={e => saveDefaultModel(e.target.value)} className="flex-1 rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
               <option value="">Seleccionar modelo...</option>
-              {availableModels.map((m, i) => <option key={i} value={m.model}>{m.model} ({m.provider})</option>)}
+              {availableModels.map((m, i) => <option key={i} value={m.model}>{m.label} ({m.provider})</option>)}
             </select>
             {saved === "default" && <span className="text-xs text-green-600 flex items-center gap-1"><Check className="h-3.5 w-3.5" />Guardado</span>}
           </div>
@@ -413,21 +456,98 @@ export default function AIProvidersPage() {
 
                   {/* Model */}
                   <div>
-                    <label className="mb-1 block text-sm font-medium">Modelo</label>
-                    <input
-                      list={`models-${provider.id}`}
-                      value={config.model}
-                      onChange={(e) => updateConfig(provider.id, "model", e.target.value)}
-                      placeholder={provider.models[0] ?? "ID del modelo"}
-                      className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-                    />
-                    <datalist id={`models-${provider.id}`}>
-                      {provider.models.map((m) => (
-                        <option key={m} value={m} />
-                      ))}
-                    </datalist>
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-sm font-medium">Modelo</label>
+                      {provider.modelOptions && (
+                        <div className="flex items-center gap-1" role="group" aria-label="Filtrar modelos por tipo">
+                          {(
+                            [
+                              { id: "all", label: "Todos" },
+                              { id: "free", label: "Gratis ($0)" },
+                              { id: "paid", label: "Pagos ($)" },
+                            ] as const
+                          ).map((t) => (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => setTierFilter(t.id)}
+                              className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                                tierFilter === t.id
+                                  ? "border-brand bg-brand text-white"
+                                  : "bg-background text-muted-foreground hover:bg-accent"
+                              }`}
+                            >
+                              {t.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {provider.modelOptions ? (
+                      <div className="space-y-2">
+                        <select
+                          value={
+                            provider.modelOptions.some((o) => o.id === config.model)
+                              ? config.model
+                              : "__custom__"
+                          }
+                          onChange={(e) => {
+                            if (e.target.value !== "__custom__") {
+                              updateConfig(provider.id, "model", e.target.value);
+                            }
+                          }}
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+                        >
+                          {(tierFilter === "all" || tierFilter === "free") && (
+                            <optgroup label="Gratis ($0)">
+                              {provider.modelOptions
+                                .filter((o) => o.tier === "free")
+                                .map((o) => (
+                                  <option key={o.id} value={o.id}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          )}
+                          {(tierFilter === "all" || tierFilter === "paid") && (
+                            <optgroup label="Pagos (con crédito)">
+                              {provider.modelOptions
+                                .filter((o) => o.tier === "paid")
+                                .map((o) => (
+                                  <option key={o.id} value={o.id}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          )}
+                          <option value="__custom__">Otro modelo personalizado...</option>
+                        </select>
+                        <input
+                          value={config.model}
+                          onChange={(e) => updateConfig(provider.id, "model", e.target.value)}
+                          placeholder="O escribe el ID exacto de OpenRouter (ej. openai/gpt-4o-mini)"
+                          className="w-full rounded-md border bg-background px-3 py-1.5 font-mono text-xs focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <input
+                          list={`models-${provider.id}`}
+                          value={config.model}
+                          onChange={(e) => updateConfig(provider.id, "model", e.target.value)}
+                          placeholder={provider.models[0] ?? "ID del modelo"}
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+                        />
+                        <datalist id={`models-${provider.id}`}>
+                          {provider.models.map((m) => (
+                            <option key={m} value={m} />
+                          ))}
+                        </datalist>
+                      </>
+                    )}
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Elige una sugerencia o escribe cualquier ID de modelo compatible.
+                      Elige un modelo gratis o pago de la lista, o escribe cualquier ID compatible.
                     </p>
                   </div>
 

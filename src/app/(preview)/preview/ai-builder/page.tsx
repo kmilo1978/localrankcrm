@@ -173,7 +173,12 @@ export default function AiBuilderPage() {
           {!connected && <button onClick={() => setShowKeyInput(!showKeyInput)} className="text-[10px] text-brand hover:underline">Conectar ahora →</button>}
           {/* Model selector */}
           <select value={selectedModel} onChange={e => setSelectedModel(e.target.value)} className="rounded-full border px-2.5 py-1 text-[10px] focus:border-brand focus:outline-none">
-            {AI_MODELS.map(m => <option key={m.id} value={m.id}>{m.name} ({m.cost})</option>)}
+            <optgroup label="Gratis ($0)">
+              {AI_MODELS.filter(m => m.cost === "Gratis").map(m => <option key={m.id} value={m.id}>{m.name} (Gratis)</option>)}
+            </optgroup>
+            <optgroup label="Pagos (con crédito)">
+              {AI_MODELS.filter(m => m.cost !== "Gratis").map(m => <option key={m.id} value={m.id}>{m.name} ({m.cost})</option>)}
+            </optgroup>
           </select>
           {/* Agents */}
           <div className="flex gap-1 ml-auto">
