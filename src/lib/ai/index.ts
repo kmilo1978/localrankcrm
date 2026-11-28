@@ -59,11 +59,26 @@ type ResolvedProvider = {
   providerId: string;
 };
 
+const RETIRED_OPENROUTER_MODELS: Record<string, string> = {
+  "anthropic/claude-sonnet-4": "anthropic/claude-sonnet-4.5",
+  "anthropic/claude-haiku-3.5": "anthropic/claude-haiku-4.5",
+  "anthropic/claude-opus-4": "anthropic/claude-opus-4.5",
+  "google/gemini-2.0-flash": "google/gemini-2.5-flash",
+  "google/gemini-2.0-flash-001": "google/gemini-2.5-flash",
+  "deepseek/deepseek-chat-v3-0324:free": "openai/gpt-4o-mini",
+};
+
+function normalizeOpenRouterModel(model: string | undefined): string {
+  const m = model?.trim();
+  if (!m) return "openai/gpt-4o-mini";
+  return RETIRED_OPENROUTER_MODELS[m] ?? m;
+}
+
 function normalizeGeminiModel(model: string | undefined): string {
   const m = model?.trim();
-  if (!m) return "gemini-2.0-flash";
+  if (!m) return "gemini-2.5-flash";
   const stripped = m.startsWith("google/") ? m.slice("google/".length) : m;
-  return stripped.includes("gemini") ? stripped : "gemini-2.0-flash";
+  return stripped.includes("gemini") ? stripped : "gemini-2.5-flash";
 }
 
 function resolveProvider(opts?: {
@@ -95,7 +110,9 @@ function resolveProvider(opts?: {
     const model =
       providerId === "google" || baseUrl.includes("generativelanguage.googleapis.com")
         ? normalizeGeminiModel(rawModel)
-        : rawModel || defaultModelForProvider(providerId);
+        : providerId === "openrouter"
+          ? normalizeOpenRouterModel(rawModel)
+          : rawModel || defaultModelForProvider(providerId);
 
     return {
       kind: "openai_compat",
@@ -120,7 +137,7 @@ function resolveProvider(opts?: {
       kind: "openai_compat",
       endpoint: buildCompletionsUrl(env.OPENROUTER_BASE_URL, "openrouter"),
       token: env.OPENROUTER_API_TOKEN.trim(),
-      model: preferredModel || "openai/gpt-4o-mini",
+      model: normalizeOpenRouterModel(preferredModel),
       providerId: "openrouter",
     };
   }
@@ -381,12 +398,25 @@ async function callResolvedProvider(
       headers["X-Title"] = "LocalRank CRM";
     }
 
-    const res = await fetch(provider.endpoint, {
+    let res = await fetch(provider.endpoint, {
       method: "POST",
       headers,
       body: JSON.stringify({ model: provider.model, messages }),
       signal: controller.signal,
     });
+    // Si OpenRouter responde 404 porque el modelo fue retirado, reintentar con modelos estables
+    if (res.status === 404 && provider.providerId === "openrouter") {
+      for (const fallbackModel of ["openai/gpt-4o-mini", "openrouter/auto"]) {
+        if (provider.model === fallbackModel) continue;
+        res = await fetch(provider.endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ model: fallbackModel, messages }),
+          signal: controller.signal,
+        });
+        if (res.ok) break;
+      }
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(`proveedor respondió ${res.status}: ${truncate(text)}`);

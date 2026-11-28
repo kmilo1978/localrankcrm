@@ -136,7 +136,23 @@ describe("chatJson (reintentos y errores tipados)", () => {
       "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     );
     const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string);
-    expect(body.model).toBe("gemini-2.0-flash");
+    expect(body.model).toBe("gemini-2.5-flash");
+  });
+
+  it("modelo retirado en OpenRouter (anthropic/claude-sonnet-4) → actualiza y cae a fallback si 404", async () => {
+    vi.stubEnv("OPENROUTER_MODEL", "anthropic/claude-sonnet-4");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("no longer available", { status: 404 }))
+      .mockResolvedValueOnce(providerResponse('{"action":"reply","text":"ok"}'));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await chatJson(schema, [{ role: "user", content: "hola" }]);
+    expect(result.ok).toBe(true);
+    const firstBody = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string);
+    const secondBody = JSON.parse(fetchMock.mock.calls[1]![1]!.body as string);
+    expect(firstBody.model).toBe("anthropic/claude-sonnet-4.5");
+    expect(secondBody.model).toBe("openai/gpt-4o-mini");
   });
 
   it("override de Anthropic usa /v1/messages y x-api-key", async () => {

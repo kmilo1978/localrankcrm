@@ -20,7 +20,7 @@ const AI_PROVIDERS: Provider[] = [
     description: "Acceso unificado a cientos de modelos (Claude, GPT, Llama, Mistral, etc.)",
     baseUrl: "https://openrouter.ai/api/v1",
     docsUrl: "https://openrouter.ai/docs",
-    models: ["openai/gpt-4o-mini", "google/gemini-2.0-flash-001", "anthropic/claude-sonnet-4", "openai/gpt-4o", "google/gemini-2.5-pro"],
+    models: ["openai/gpt-4o-mini", "google/gemini-2.5-flash", "anthropic/claude-sonnet-4.5", "openai/gpt-4o", "openrouter/auto"],
   },
   {
     id: "openai",
