@@ -367,6 +367,9 @@ export default function AIProvidersPage() {
           Configura las API keys de los proveedores de inteligencia artificial.
           El CRM usará el proveedor activo para el agente de WhatsApp, análisis y automatizaciones.
         </p>
+        <div className="mt-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+          Seguridad: si ya configuraste tus claves en Vercel (Variables de entorno), esas claves nunca salen del servidor. Las claves que escribas aquí se guardan solo en este navegador.
+        </div>
         {/* Status summary */}
         <div className="mt-3 flex flex-wrap gap-2">
           {enabledCount > 0 && (

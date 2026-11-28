@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { getAiEnv, isAiConfigured } from "@/lib/env";
+import { redactSecrets } from "@/lib/security";
 
 /**
  * Adaptador LLM multi-proveedor — ÚNICA frontera con el proveedor de IA
@@ -313,7 +314,7 @@ export async function chatJson<T>(
       }
       return { ok: true, data: parsed.data, raw };
     } catch (err) {
-      lastDetail = err instanceof Error ? err.message : String(err);
+      lastDetail = redactSecrets(err instanceof Error ? err.message : String(err));
       if (attempt < attempts) {
         await sleep(RETRY_DELAY_MS * attempt);
       }
@@ -325,7 +326,7 @@ export async function chatJson<T>(
     error: lastDetail.includes("esquema") || lastDetail.includes("JSON")
       ? "invalid_output"
       : "provider_error",
-    detail: lastDetail,
+    detail: redactSecrets(lastDetail),
   };
 }
 
@@ -353,7 +354,7 @@ export async function chatText(
     return {
       ok: false,
       error: "provider_error",
-      detail: err instanceof Error ? err.message : String(err),
+      detail: redactSecrets(err instanceof Error ? err.message : String(err)),
     };
   }
 }

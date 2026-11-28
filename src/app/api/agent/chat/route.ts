@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { isAiConfigured } from "@/lib/env";
 import { chatJson, type ChatMessage } from "@/lib/ai";
+import { guardAiEndpoint, isAllowedAiBaseUrl, safeAiErrorDetail } from "@/lib/ai/security";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -48,10 +49,16 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const blocked = await guardAiEndpoint(req);
+    if (blocked) return blocked;
+
     const body = await parseBody(req, bodySchema);
     if (!body.ok) return body.response;
 
     const { message, history, crmContext, aiConfig } = body.data;
+    if (aiConfig?.baseUrl && !isAllowedAiBaseUrl(aiConfig.baseUrl)) {
+      return apiError(400, "invalid_provider_url", "URL de proveedor de IA no permitida.");
+    }
     const hasServerAi = isAiConfigured();
     const hasClientAi = Boolean(aiConfig?.apiKey);
 
@@ -143,11 +150,11 @@ Usa **negritas** y bullet points (•). No agregues nada fuera del JSON.`;
       if (result.error === "not_configured") {
         return apiError(503, "ai_not_configured", "Proveedor de IA no configurado.");
       }
-      console.error("[agent/chat] LLM error:", result.detail);
+      console.error("[agent/chat] LLM error:", safeAiErrorDetail(result.detail));
       return apiError(
         502,
         "ai_error",
-        `Error del proveedor de IA: ${result.detail}`
+        `Error del proveedor de IA: ${safeAiErrorDetail(result.detail)}`
       );
     }
 

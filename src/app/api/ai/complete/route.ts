@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { isAiConfigured } from "@/lib/env";
 import { chatText } from "@/lib/ai";
+import { guardAiEndpoint, isAllowedAiBaseUrl, safeAiErrorDetail } from "@/lib/ai/security";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,10 +33,16 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const blocked = await guardAiEndpoint(req);
+  if (blocked) return blocked;
+
   const body = await parseBody(req, bodySchema);
   if (!body.ok) return body.response;
 
   const { messages, model, aiConfig } = body.data;
+  if (aiConfig?.baseUrl && !isAllowedAiBaseUrl(aiConfig.baseUrl)) {
+    return apiError(400, "invalid_provider_url", "URL de proveedor de IA no permitida.");
+  }
   const hasServerAi = isAiConfigured();
   const hasClientAi = Boolean(aiConfig?.apiKey);
 
@@ -59,7 +66,7 @@ export async function POST(req: Request) {
     if (result.error === "not_configured") {
       return apiError(503, "ai_not_configured", result.detail);
     }
-    return apiError(502, "ai_error", result.detail);
+    return apiError(502, "ai_error", safeAiErrorDetail(result.detail));
   }
 
   return Response.json({ text: result.text });
