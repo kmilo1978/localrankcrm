@@ -50,6 +50,9 @@ const RETIRED_MODELS: Record<string, string> = {
   "google/gemini-2.0-flash": "google/gemini-2.5-flash",
   "google/gemini-2.0-flash-001": "google/gemini-2.5-flash",
   "deepseek/deepseek-chat-v3-0324:free": "openai/gpt-4o-mini",
+  "nvidia/llama-3.1-nemotron-70b": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "meta/llama-3.1-405b-instruct": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "mistralai/mixtral-8x22b": "mistralai/mistral-large-4-1t-a52b",
 };
 
 function upgradeRetiredModel(model: string): string {

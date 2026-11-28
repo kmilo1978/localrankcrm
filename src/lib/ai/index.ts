@@ -74,6 +74,18 @@ function normalizeOpenRouterModel(model: string | undefined): string {
   return RETIRED_OPENROUTER_MODELS[m] ?? m;
 }
 
+const RETIRED_NVIDIA_MODELS: Record<string, string> = {
+  "nvidia/llama-3.1-nemotron-70b": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "meta/llama-3.1-405b-instruct": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "mistralai/mixtral-8x22b": "mistralai/mistral-large-4-1t-a52b",
+};
+
+function normalizeNvidiaModel(model: string | undefined): string {
+  const m = model?.trim();
+  if (!m) return "nvidia/nemotron-3.5-lightning-30b-a3b";
+  return RETIRED_NVIDIA_MODELS[m] ?? m;
+}
+
 function normalizeGeminiModel(model: string | undefined): string {
   const m = model?.trim();
   if (!m) return "gemini-2.5-flash";
@@ -112,7 +124,9 @@ function resolveProvider(opts?: {
         ? normalizeGeminiModel(rawModel)
         : providerId === "openrouter"
           ? normalizeOpenRouterModel(rawModel)
-          : rawModel || defaultModelForProvider(providerId);
+          : providerId === "nvidia"
+            ? normalizeNvidiaModel(rawModel)
+            : rawModel || defaultModelForProvider(providerId);
 
     return {
       kind: "openai_compat",
@@ -142,10 +156,11 @@ function resolveProvider(opts?: {
     };
   }
   if (env.NVIDIA_API_TOKEN) {
-    const model =
+    const model = normalizeNvidiaModel(
       preferredModel && !preferredModel.includes("claude") && !preferredModel.includes("gpt")
         ? preferredModel
-        : env.NVIDIA_MODEL?.trim() || "nvidia/llama-3.1-nemotron-70b";
+        : env.NVIDIA_MODEL?.trim()
+    );
     return {
       kind: "openai_compat",
       endpoint: buildCompletionsUrl("https://integrate.api.nvidia.com/v1", "nvidia"),
@@ -232,9 +247,9 @@ function defaultModelForProvider(providerId: string): string {
     case "anthropic":
       return "claude-sonnet-4-20250514";
     case "google":
-      return "gemini-2.0-flash";
+      return "gemini-2.5-flash";
     case "nvidia":
-      return "nvidia/llama-3.1-nemotron-70b";
+      return "nvidia/nemotron-3.5-lightning-30b-a3b";
     case "groq":
       return "llama-3.3-70b-versatile";
     case "deepseek":
@@ -404,9 +419,13 @@ async function callResolvedProvider(
       body: JSON.stringify({ model: provider.model, messages }),
       signal: controller.signal,
     });
-    // Si OpenRouter responde 404 porque el modelo fue retirado, reintentar con modelos estables
-    if (res.status === 404 && provider.providerId === "openrouter") {
-      for (const fallbackModel of ["openai/gpt-4o-mini", "openrouter/auto"]) {
+    // Si OpenRouter o NVIDIA responden 404 porque el modelo fue retirado, reintentar con modelos estables
+    if (res.status === 404 && (provider.providerId === "openrouter" || provider.providerId === "nvidia")) {
+      const fallbacks =
+        provider.providerId === "nvidia"
+          ? ["nvidia/nemotron-3.5-lightning-30b-a3b", "google/gemma-3-12b-it"]
+          : ["openai/gpt-4o-mini", "openrouter/auto"];
+      for (const fallbackModel of fallbacks) {
         if (provider.model === fallbackModel) continue;
         res = await fetch(provider.endpoint, {
           method: "POST",

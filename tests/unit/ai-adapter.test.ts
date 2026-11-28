@@ -155,6 +155,22 @@ describe("chatJson (reintentos y errores tipados)", () => {
     expect(secondBody.model).toBe("openai/gpt-4o-mini");
   });
 
+  it("NVIDIA_API_TOKEN con modelo retirado → actualiza a nemotron-3.5-lightning-30b-a3b", async () => {
+    vi.stubEnv("OPENROUTER_API_TOKEN", "");
+    vi.stubEnv("OPENROUTER_MODEL", "");
+    vi.stubEnv("NVIDIA_API_TOKEN", "nvapi-test-123");
+    vi.stubEnv("NVIDIA_MODEL", "nvidia/llama-3.1-nemotron-70b");
+    const fetchMock = vi.fn().mockResolvedValue(
+      providerResponse('{"action":"reply","text":"ok"}')
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await chatJson(schema, [{ role: "user", content: "hola" }]);
+    expect(result.ok).toBe(true);
+    const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string);
+    expect(body.model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+  });
+
   it("override de Anthropic usa /v1/messages y x-api-key", async () => {
     vi.stubEnv("OPENROUTER_API_TOKEN", "");
     const fetchMock = vi.fn().mockResolvedValue(

@@ -42,6 +42,24 @@ const OPENROUTER_MODELS: ModelOption[] = [
   { id: "openrouter/auto", label: "OpenRouter Auto Router (Pago)", tier: "paid" },
 ];
 
+const NVIDIA_MODELS: ModelOption[] = [
+  // Gratis / Créditos de prueba NIM (ligeros y rápidos)
+  { id: "nvidia/nemotron-3.5-lightning-30b-a3b", label: "Nemotron 3.5 Lightning 30B (Gratis NIM · Rápido)", tier: "free" },
+  { id: "nvidia/nemotron-3.5-bolt-e4b", label: "Nemotron 3.5 Bolt E4B (Gratis NIM · Ultra rápido)", tier: "free" },
+  { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", label: "Nemotron 3 Nano 30B Reasoning (Gratis NIM)", tier: "free" },
+  { id: "google/gemma-3-12b-it", label: "Google Gemma 3 12B (Gratis NIM)", tier: "free" },
+  { id: "google/gemma-3-4b-it", label: "Google Gemma 3 4B (Gratis NIM)", tier: "free" },
+  { id: "minimaxai/minimax-m3.1-flash", label: "MiniMax M3.1 Flash (Gratis NIM)", tier: "free" },
+  { id: "z-ai/glm-5.3-flash", label: "GLM 5.3 Flash (Gratis NIM)", tier: "free" },
+  // Avanzados / Alto consumo (Pagos / Enterprise NIM)
+  { id: "nvidia/nemotron-3.5-super-vl-120b-a12b", label: "Nemotron 3.5 Super 120B (Pago / Avanzado)", tier: "paid" },
+  { id: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra 550B (Pago / Enterprise)", tier: "paid" },
+  { id: "mistralai/mistral-large-4-1t-a52b", label: "Mistral Large 4 1T (Pago / Enterprise)", tier: "paid" },
+  { id: "moonshotai/kimi-k3.1-pro", label: "Kimi K3.1 Pro (Pago / Avanzado)", tier: "paid" },
+  { id: "stepfun-ai/step-5-preview", label: "Step 5 Preview (Pago / Avanzado)", tier: "paid" },
+  { id: "poolside/laguna-xs-2.1", label: "Poolside Laguna XS 2.1 (Pago / Avanzado)", tier: "paid" },
+];
+
 const AI_PROVIDERS: Provider[] = [
   {
     id: "openrouter",
@@ -87,10 +105,11 @@ const AI_PROVIDERS: Provider[] = [
   {
     id: "nvidia",
     name: "NVIDIA NIM",
-    description: "Modelos optimizados para GPU: Llama, Mixtral, Nemotron",
+    description: "Modelos Nemotron, Gemma y Mistral con créditos gratis de prueba y escala Enterprise",
     baseUrl: "https://integrate.api.nvidia.com/v1",
     docsUrl: "https://build.nvidia.com",
-    models: ["nvidia/llama-3.1-nemotron-70b", "meta/llama-3.1-405b-instruct", "mistralai/mixtral-8x22b"],
+    models: NVIDIA_MODELS.map((m) => m.id),
+    modelOptions: NVIDIA_MODELS,
   },
   {
     id: "omnirouter",
@@ -184,16 +203,22 @@ export default function AIProvidersPage() {
         enabled: false,
       };
     }
-    // Load saved configs from localStorage and normalize legacy baseUrls
+    // Load saved configs from localStorage and normalize legacy baseUrls / retired models
     if (typeof window !== "undefined") {
       try {
         const stored = JSON.parse(localStorage.getItem("localrank_ai_providers") || "{}");
         for (const [id, cfg] of Object.entries(stored)) {
           if (initial[id]) {
             const c = cfg as ProviderConfig;
+            const retiredNvidia =
+              id === "nvidia" &&
+              (c.model === "nvidia/llama-3.1-nemotron-70b" ||
+                c.model === "meta/llama-3.1-405b-instruct" ||
+                c.model === "mistralai/mixtral-8x22b");
             initial[id] = {
               ...c,
               baseUrl: normalizeBaseUrl(c.baseUrl || initial[id].baseUrl, id),
+              model: retiredNvidia ? "nvidia/nemotron-3.5-lightning-30b-a3b" : c.model,
             };
           }
         }
@@ -206,7 +231,7 @@ export default function AIProvidersPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
-  const [tierFilter, setTierFilter] = useState<"all" | "free" | "paid">("all");
+  const [tierFilters, setTierFilters] = useState<Record<string, "all" | "free" | "paid">>({});
 
   function updateConfig(providerId: string, field: keyof ProviderConfig, value: string | boolean) {
     setConfigs((prev) => ({
@@ -466,20 +491,25 @@ export default function AIProvidersPage() {
                               { id: "free", label: "Gratis ($0)" },
                               { id: "paid", label: "Pagos ($)" },
                             ] as const
-                          ).map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => setTierFilter(t.id)}
-                              className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
-                                tierFilter === t.id
-                                  ? "border-brand bg-brand text-white"
-                                  : "bg-background text-muted-foreground hover:bg-accent"
-                              }`}
-                            >
-                              {t.label}
-                            </button>
-                          ))}
+                          ).map((t) => {
+                            const activeTier = tierFilters[provider.id] ?? "all";
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() =>
+                                  setTierFilters((prev) => ({ ...prev, [provider.id]: t.id }))
+                                }
+                                className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                                  activeTier === t.id
+                                    ? "border-brand bg-brand text-white"
+                                    : "bg-background text-muted-foreground hover:bg-accent"
+                                }`}
+                              >
+                                {t.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -499,8 +529,9 @@ export default function AIProvidersPage() {
                           }}
                           className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
                         >
-                          {(tierFilter === "all" || tierFilter === "free") && (
-                            <optgroup label="Gratis ($0)">
+                          {((tierFilters[provider.id] ?? "all") === "all" ||
+                            (tierFilters[provider.id] ?? "all") === "free") && (
+                            <optgroup label={provider.id === "nvidia" ? "Gratis / Créditos de prueba NIM" : "Gratis ($0)"}>
                               {provider.modelOptions
                                 .filter((o) => o.tier === "free")
                                 .map((o) => (
@@ -510,8 +541,9 @@ export default function AIProvidersPage() {
                                 ))}
                             </optgroup>
                           )}
-                          {(tierFilter === "all" || tierFilter === "paid") && (
-                            <optgroup label="Pagos (con crédito)">
+                          {((tierFilters[provider.id] ?? "all") === "all" ||
+                            (tierFilters[provider.id] ?? "all") === "paid") && (
+                            <optgroup label={provider.id === "nvidia" ? "Pagos / Enterprise (Alto consumo)" : "Pagos (con crédito)"}>
                               {provider.modelOptions
                                 .filter((o) => o.tier === "paid")
                                 .map((o) => (
@@ -526,7 +558,7 @@ export default function AIProvidersPage() {
                         <input
                           value={config.model}
                           onChange={(e) => updateConfig(provider.id, "model", e.target.value)}
-                          placeholder="O escribe el ID exacto de OpenRouter (ej. openai/gpt-4o-mini)"
+                          placeholder={`O escribe el ID exacto de ${provider.name}`}
                           className="w-full rounded-md border bg-background px-3 py-1.5 font-mono text-xs focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
                         />
                       </div>
