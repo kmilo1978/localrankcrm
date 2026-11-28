@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { Bell, BellRing, Bot, Calendar, CheckCircle2, Clock, Mail, MessageSquare, Phone, Plus, RefreshCw, Send, Settings, Sparkles, Trash2, X } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
-import { crmAI, isAiConfigured } from "@/lib/ai-client";
+import { crmAI, isAiConfigured, isAnyAiConfigured } from "@/lib/ai-client";
 
 type ReminderChannel = "email" | "sms" | "whatsapp";
 type MeetingReminder = {
@@ -71,6 +71,8 @@ export default function MeetingRemindersPage() {
   useEffect(() => {
     setReminders(loadFromStorage("meeting_reminders", SEED_REMINDERS));
     setConfig(loadFromStorage("meeting_reminder_config", DEFAULT_CONFIG));
+    setAiReady(isAiConfigured());
+    void isAnyAiConfigured().then((ok) => setAiReady(ok));
   }, []);
 
   function save(u: MeetingReminder[]) { setReminders(u); saveToStorage("meeting_reminders", u); }
@@ -96,10 +98,11 @@ export default function MeetingRemindersPage() {
 
   // AI features
   const [generatingMsg, setGeneratingMsg] = useState(false);
+  const [aiReady, setAiReady] = useState(false);
 
   async function generateAiMessage() {
     setGeneratingMsg(true);
-    if (isAiConfigured()) {
+    if (aiReady || isAiConfigured()) {
       const result = await crmAI(`Genera un mensaje de recordatorio corto y profesional para la reunión "${form.meetingTitle}" programada para ${form.meetingDate} a las ${form.meetingTime}. Asistentes: ${form.attendees.map(a => a.name).join(", ")}. El mensaje debe ser amigable, breve (máximo 3 líneas) y motivar la asistencia. En español.`);
       setForm(f => ({ ...f, customMessage: result }));
     } else {
@@ -335,7 +338,7 @@ export default function MeetingRemindersPage() {
                   </div>
                 </div>
                 <textarea value={form.customMessage} onChange={e => setForm({...form, customMessage: e.target.value})} placeholder="Mensaje opcional. Usa IA para generarlo automáticamente." rows={3} className="w-full rounded border px-3 py-2 text-xs focus:border-brand focus:outline-none" />
-                {!isAiConfigured() && <p className="text-[9px] text-amber-600 mt-0.5">⚠ Sin OpenRouter — genera mensaje con plantilla local</p>}
+                {!aiReady && <p className="text-[9px] text-amber-600 mt-0.5">⚠ Sin API key — genera mensaje con plantilla local</p>}
               </div>
 
               <button onClick={createReminder} disabled={!form.meetingTitle.trim() || !form.meetingDate || form.attendees.length === 0} className="w-full rounded-md bg-brand py-2.5 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50">Programar recordatorio</button>

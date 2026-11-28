@@ -5,6 +5,15 @@ import { chatJson, type ChatMessage } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
 
+const aiConfigSchema = z
+  .object({
+    providerId: z.string().optional(),
+    apiKey: z.string().trim().min(1),
+    baseUrl: z.string().url().optional(),
+    model: z.string().optional(),
+  })
+  .optional();
+
 const bodySchema = z.object({
   message: z.string().trim().min(1).max(2000),
   history: z
@@ -17,6 +26,7 @@ const bodySchema = z.object({
     .max(20)
     .optional(),
   crmContext: z.record(z.unknown()).optional(),
+  aiConfig: aiConfigSchema,
 });
 
 /** Esquema de respuesta del modelo. */
@@ -39,15 +49,17 @@ export async function POST(req: Request) {
   const body = await parseBody(req, bodySchema);
   if (!body.ok) return body.response;
 
-  if (!isAiConfigured()) {
+  const { message, history, crmContext, aiConfig } = body.data;
+  const hasServerAi = isAiConfigured();
+  const hasClientAi = Boolean(aiConfig?.apiKey);
+
+  if (!hasServerAi && !hasClientAi) {
     return apiError(
       503,
       "ai_not_configured",
-      "No hay proveedor de IA configurado. Agrega GEMINI_API_KEY o OPENROUTER_API_TOKEN en las variables de entorno."
+      "No hay proveedor de IA configurado. Agrega tu API key en Ajustes → IA / APIs o en las variables de entorno."
     );
   }
-
-  const { message, history, crmContext } = body.data;
 
   // Build data summary from client-provided CRM context
   const dataSummary = buildDataSummary(crmContext ?? {});
@@ -105,7 +117,15 @@ Usa **negritas** y bullet points (•). No agregues nada fuera del JSON.`;
 
   messages.push({ role: "user", content: message });
 
-  const result = await chatJson(CrmChatResponse, messages);
+  // Prioriza el proveedor configurado explícitamente en Ajustes del cliente si está activo;
+  // si falla o no existe, usa la configuración del servidor (y viceversa).
+  let result = hasClientAi
+    ? await chatJson(CrmChatResponse, messages, { override: aiConfig })
+    : await chatJson(CrmChatResponse, messages);
+
+  if (!result.ok && hasClientAi && hasServerAi) {
+    result = await chatJson(CrmChatResponse, messages);
+  }
 
   if (!result.ok) {
     if (result.error === "not_configured") {
@@ -115,7 +135,7 @@ Usa **negritas** y bullet points (•). No agregues nada fuera del JSON.`;
     return apiError(
       502,
       "ai_error",
-      "No pude procesar tu consulta. Intenta de nuevo en unos segundos."
+      `Error del proveedor de IA: ${result.detail}`
     );
   }
 

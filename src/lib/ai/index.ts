@@ -1,8 +1,8 @@
 import type { z } from "zod";
-import { getEnv, isAiConfigured } from "@/lib/env";
+import { getAiEnv, isAiConfigured } from "@/lib/env";
 
 /**
- * Adaptador LLM OpenRouter-compatible — ÚNICA frontera con el proveedor de IA
+ * Adaptador LLM multi-proveedor — ÚNICA frontera con el proveedor de IA
  * (Constitución II). Regla operativa: la salida del modelo es impredecible;
  * todo consumo pasa por extracción robusta + Zod + reintentos, y un hipo del
  * proveedor jamás propaga excepción (resultado `error` tipado).
@@ -13,36 +13,240 @@ export type ChatMessage = {
   content: string;
 };
 
+export type ProviderOverride = {
+  providerId?: string;
+  apiKey: string;
+  baseUrl?: string;
+  model?: string;
+};
+
 export type ChatJsonResult<T> =
   | { ok: true; data: T; raw: string }
   | { ok: false; error: "not_configured" | "provider_error" | "invalid_output"; detail: string };
 
+export type ChatTextResult =
+  | { ok: true; text: string }
+  | { ok: false; error: "not_configured" | "provider_error"; detail: string };
+
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 500;
+
+/** Normaliza la URL base al endpoint exacto de chat completions sin duplicar /v1. */
+export function buildCompletionsUrl(baseUrl: string, providerId?: string): string {
+  const clean = baseUrl.trim().replace(/\/+$/, "");
+  if (clean.endsWith("/chat/completions")) return clean;
+  if (clean.endsWith("/messages")) return clean;
+  if (
+    clean === "https://generativelanguage.googleapis.com/v1beta" ||
+    (providerId === "google" && clean.endsWith("/v1beta"))
+  ) {
+    return `${clean}/openai/chat/completions`;
+  }
+  if (clean.includes("api.perplexity.ai")) {
+    return `${clean}/chat/completions`;
+  }
+  if (clean.endsWith("/v1") || clean.endsWith("/openai")) {
+    return `${clean}/chat/completions`;
+  }
+  return `${clean}/v1/chat/completions`;
+}
+
+type ResolvedProvider = {
+  kind: "openai_compat" | "anthropic";
+  endpoint: string;
+  token: string;
+  model: string;
+  providerId: string;
+};
+
+function normalizeGeminiModel(model: string | undefined): string {
+  const m = model?.trim();
+  if (!m) return "gemini-2.0-flash";
+  const stripped = m.startsWith("google/") ? m.slice("google/".length) : m;
+  return stripped.includes("gemini") ? stripped : "gemini-2.0-flash";
+}
+
+function resolveProvider(opts?: {
+  model?: string;
+  judge?: boolean;
+  override?: ProviderOverride;
+}): ResolvedProvider | null {
+  const override = opts?.override;
+  if (override?.apiKey?.trim()) {
+    const token = override.apiKey.trim();
+    const providerId = override.providerId || inferProviderFromBaseUrl(override.baseUrl);
+    const isAnthropic =
+      providerId === "anthropic" ||
+      (override.baseUrl?.includes("api.anthropic.com") ?? false);
+
+    if (isAnthropic) {
+      const base = (override.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
+      return {
+        kind: "anthropic",
+        endpoint: base.endsWith("/messages") ? base : `${base}/messages`,
+        token,
+        model: override.model?.trim() || "claude-sonnet-4-20250514",
+        providerId: "anthropic",
+      };
+    }
+
+    const baseUrl = override.baseUrl?.trim() || "https://openrouter.ai/api/v1";
+    const rawModel = opts?.model?.trim() || override.model?.trim();
+    const model =
+      providerId === "google" || baseUrl.includes("generativelanguage.googleapis.com")
+        ? normalizeGeminiModel(rawModel)
+        : rawModel || defaultModelForProvider(providerId);
+
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl(baseUrl, providerId),
+      token,
+      model,
+      providerId,
+    };
+  }
+
+  if (!isAiConfigured()) return null;
+
+  const env = getAiEnv();
+  const preferredModel =
+    opts?.model?.trim() ||
+    (opts?.judge
+      ? (env.OPENROUTER_JUDGE_MODEL ?? env.OPENROUTER_MODEL)?.trim()
+      : env.OPENROUTER_MODEL?.trim());
+
+  if (env.OPENROUTER_API_TOKEN) {
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl(env.OPENROUTER_BASE_URL, "openrouter"),
+      token: env.OPENROUTER_API_TOKEN.trim(),
+      model: preferredModel || "openai/gpt-4o-mini",
+      providerId: "openrouter",
+    };
+  }
+  if (env.NVIDIA_API_TOKEN) {
+    const model =
+      preferredModel && !preferredModel.includes("claude") && !preferredModel.includes("gpt")
+        ? preferredModel
+        : env.NVIDIA_MODEL?.trim() || "nvidia/llama-3.1-nemotron-70b";
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl("https://integrate.api.nvidia.com/v1", "nvidia"),
+      token: env.NVIDIA_API_TOKEN.trim(),
+      model,
+      providerId: "nvidia",
+    };
+  }
+  if (env.NINEROUTER_API_TOKEN) {
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl("https://api.9router.ai/api", "9router"),
+      token: env.NINEROUTER_API_TOKEN.trim(),
+      model: preferredModel || "auto-best",
+      providerId: "9router",
+    };
+  }
+  if (env.GEMINI_API_KEY) {
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl("https://generativelanguage.googleapis.com/v1beta/openai", "google"),
+      token: env.GEMINI_API_KEY.trim(),
+      model: normalizeGeminiModel(env.GEMINI_MODEL || preferredModel),
+      providerId: "google",
+    };
+  }
+  if (env.OPENAI_API_KEY) {
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl("https://api.openai.com/v1", "openai"),
+      token: env.OPENAI_API_KEY.trim(),
+      model: env.OPENAI_MODEL?.trim() || preferredModel || "gpt-4o-mini",
+      providerId: "openai",
+    };
+  }
+  if (env.GROQ_API_KEY) {
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl("https://api.groq.com/openai/v1", "groq"),
+      token: env.GROQ_API_KEY.trim(),
+      model: env.GROQ_MODEL?.trim() || preferredModel || "llama-3.3-70b-versatile",
+      providerId: "groq",
+    };
+  }
+  if (env.DEEPSEEK_API_KEY) {
+    return {
+      kind: "openai_compat",
+      endpoint: buildCompletionsUrl("https://api.deepseek.com/v1", "deepseek"),
+      token: env.DEEPSEEK_API_KEY.trim(),
+      model: env.DEEPSEEK_MODEL?.trim() || preferredModel || "deepseek-chat",
+      providerId: "deepseek",
+    };
+  }
+  if (env.ANTHROPIC_API_KEY) {
+    return {
+      kind: "anthropic",
+      endpoint: "https://api.anthropic.com/v1/messages",
+      token: env.ANTHROPIC_API_KEY.trim(),
+      model: env.ANTHROPIC_MODEL?.trim() || preferredModel || "claude-sonnet-4-20250514",
+      providerId: "anthropic",
+    };
+  }
+
+  return null;
+}
+
+function inferProviderFromBaseUrl(baseUrl?: string): string {
+  if (!baseUrl) return "openrouter";
+  if (baseUrl.includes("openai.com")) return "openai";
+  if (baseUrl.includes("anthropic.com")) return "anthropic";
+  if (baseUrl.includes("googleapis.com")) return "google";
+  if (baseUrl.includes("nvidia.com")) return "nvidia";
+  if (baseUrl.includes("groq.com")) return "groq";
+  if (baseUrl.includes("deepseek.com")) return "deepseek";
+  if (baseUrl.includes("mistral.ai")) return "mistral";
+  if (baseUrl.includes("9router.ai")) return "9router";
+  return "openrouter";
+}
+
+function defaultModelForProvider(providerId: string): string {
+  switch (providerId) {
+    case "openai":
+      return "gpt-4o-mini";
+    case "anthropic":
+      return "claude-sonnet-4-20250514";
+    case "google":
+      return "gemini-2.0-flash";
+    case "nvidia":
+      return "nvidia/llama-3.1-nemotron-70b";
+    case "groq":
+      return "llama-3.3-70b-versatile";
+    case "deepseek":
+      return "deepseek-chat";
+    case "mistral":
+      return "mistral-small-latest";
+    case "9router":
+      return "auto-best";
+    default:
+      return "openai/gpt-4o-mini";
+  }
+}
 
 export async function chatJson<T>(
   schema: z.ZodType<T>,
   messages: ChatMessage[],
-  opts?: { model?: string; judge?: boolean; timeoutMs?: number }
-): Promise<ChatJsonResult<T>> {
-  if (!isAiConfigured()) {
-    return {
-      ok: false,
-      error: "not_configured",
-      detail: "Sin OPENROUTER_API_TOKEN configurado",
-    };
+  opts?: {
+    model?: string;
+    judge?: boolean;
+    timeoutMs?: number;
+    override?: ProviderOverride;
   }
-  const env = getEnv();
-  const model =
-    opts?.model ??
-    (opts?.judge
-      ? (env.OPENROUTER_JUDGE_MODEL ?? env.OPENROUTER_MODEL)
-      : env.OPENROUTER_MODEL);
-  if (!model?.trim()) {
+): Promise<ChatJsonResult<T>> {
+  const provider = resolveProvider(opts);
+  if (!provider) {
     return {
       ok: false,
       error: "not_configured",
-      detail: "Sin OPENROUTER_MODEL configurado",
+      detail: "Sin proveedor de IA configurado",
     };
   }
 
@@ -60,7 +264,7 @@ export async function chatJson<T>(
             },
           ];
     try {
-      const raw = await callProvider(model, attemptMessages, opts?.timeoutMs);
+      const raw = await callResolvedProvider(provider, attemptMessages, opts?.timeoutMs);
       const extracted = extractJson(raw);
       if (extracted === null) {
         lastDetail = `sin JSON extraíble (raw=${truncate(raw)})`;
@@ -91,49 +295,94 @@ export async function chatJson<T>(
   };
 }
 
-async function callProvider(
-  model: string,
+export async function chatText(
+  messages: ChatMessage[],
+  opts?: {
+    model?: string;
+    timeoutMs?: number;
+    override?: ProviderOverride;
+  }
+): Promise<ChatTextResult> {
+  const provider = resolveProvider(opts);
+  if (!provider) {
+    return {
+      ok: false,
+      error: "not_configured",
+      detail: "Sin proveedor de IA configurado",
+    };
+  }
+
+  try {
+    const text = await callResolvedProvider(provider, messages, opts?.timeoutMs);
+    return { ok: true, text };
+  } catch (err) {
+    return {
+      ok: false,
+      error: "provider_error",
+      detail: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function callResolvedProvider(
+  provider: ResolvedProvider,
   messages: ChatMessage[],
   timeoutMs = 60_000
 ): Promise<string> {
-  const env = getEnv();
-  
-  // Determine which provider to use based on available tokens
-  let baseUrl = env.OPENROUTER_BASE_URL;
-  let token = env.OPENROUTER_API_TOKEN || "";
-  
-  // If OpenRouter not available, try other providers
-  if (!token && env.NVIDIA_API_TOKEN) {
-    baseUrl = "https://integrate.api.nvidia.com";
-    token = env.NVIDIA_API_TOKEN;
-    if (!model || model.includes("claude") || model.includes("gpt")) {
-      model = env.NVIDIA_MODEL || "nvidia/llama-3.1-nemotron-70b";
-    }
-  } else if (!token && env.NINEROUTER_API_TOKEN) {
-    baseUrl = "https://api.9router.ai/api";
-    token = env.NINEROUTER_API_TOKEN;
-  } else if (!token && env.GEMINI_API_KEY) {
-    baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
-    token = env.GEMINI_API_KEY;
-    if (!model || !model.includes("gemini")) {
-      model = "gemini-2.0-flash";
-    }
-  }
-
-  if (!token) {
-    throw new Error("No hay token de IA configurado");
-  }
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`${baseUrl}/v1/chat/completions`, {
+    if (provider.kind === "anthropic") {
+      const system = messages
+        .filter((m) => m.role === "system")
+        .map((m) => m.content)
+        .join("\n\n");
+      const nonSystem = messages
+        .filter((m) => m.role !== "system")
+        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+
+      const res = await fetch(provider.endpoint, {
+        method: "POST",
+        headers: {
+          "x-api-key": provider.token,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: provider.model,
+          max_tokens: 1500,
+          ...(system ? { system } : {}),
+          messages: nonSystem.length > 0 ? nonSystem : [{ role: "user", content: "Hola" }],
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(`proveedor respondió ${res.status}: ${truncate(text)}`);
+      }
+      const json = (await res.json()) as {
+        content?: { type?: string; text?: string }[];
+      };
+      const content = json.content?.find((c) => c.type === "text")?.text;
+      if (typeof content !== "string" || content.length === 0) {
+        throw new Error("respuesta del proveedor sin contenido");
+      }
+      return content;
+    }
+
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${provider.token}`,
+      "Content-Type": "application/json",
+    };
+    if (provider.providerId === "openrouter") {
+      headers["HTTP-Referer"] = "https://localrank.com.co";
+      headers["X-Title"] = "LocalRank CRM";
+    }
+
+    const res = await fetch(provider.endpoint, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ model, messages }),
+      headers,
+      body: JSON.stringify({ model: provider.model, messages }),
       signal: controller.signal,
     });
     if (!res.ok) {

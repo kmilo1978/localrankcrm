@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, EyeOff, Check, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, Check, AlertCircle, Loader2 } from "lucide-react";
+import { normalizeBaseUrl } from "@/lib/ai-client";
 
 type Provider = {
   id: string;
@@ -17,9 +18,9 @@ const AI_PROVIDERS: Provider[] = [
     id: "openrouter",
     name: "OpenRouter",
     description: "Acceso unificado a cientos de modelos (Claude, GPT, Llama, Mistral, etc.)",
-    baseUrl: "https://openrouter.ai/api",
+    baseUrl: "https://openrouter.ai/api/v1",
     docsUrl: "https://openrouter.ai/docs",
-    models: ["anthropic/claude-sonnet-4", "openai/gpt-4o", "meta-llama/llama-3.1-405b", "google/gemini-2.5-pro"],
+    models: ["openai/gpt-4o-mini", "google/gemini-2.0-flash-001", "anthropic/claude-sonnet-4", "openai/gpt-4o", "google/gemini-2.5-pro"],
   },
   {
     id: "openai",
@@ -41,9 +42,9 @@ const AI_PROVIDERS: Provider[] = [
     id: "google",
     name: "Google (Gemini)",
     description: "Gemini 2.5 Pro, Flash, y modelos multimodales",
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     docsUrl: "https://ai.google.dev/docs",
-    models: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+    models: ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
   },
   {
     id: "xai",
@@ -153,12 +154,18 @@ export default function AIProvidersPage() {
         enabled: false,
       };
     }
-    // Load saved configs from localStorage
+    // Load saved configs from localStorage and normalize legacy baseUrls
     if (typeof window !== "undefined") {
       try {
         const stored = JSON.parse(localStorage.getItem("localrank_ai_providers") || "{}");
         for (const [id, cfg] of Object.entries(stored)) {
-          if (initial[id]) initial[id] = cfg as ProviderConfig;
+          if (initial[id]) {
+            const c = cfg as ProviderConfig;
+            initial[id] = {
+              ...c,
+              baseUrl: normalizeBaseUrl(c.baseUrl || initial[id].baseUrl, id),
+            };
+          }
         }
       } catch {}
     }
@@ -167,6 +174,8 @@ export default function AIProvidersPage() {
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
   const [saved, setSaved] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
 
   function updateConfig(providerId: string, field: keyof ProviderConfig, value: string | boolean) {
     setConfigs((prev) => ({
@@ -188,19 +197,82 @@ export default function AIProvidersPage() {
   }
 
   function handleSave(providerId: string) {
+    const cfg = configs[providerId];
+    if (!cfg) return;
+    const normalizedCfg: ProviderConfig = {
+      ...cfg,
+      apiKey: cfg.apiKey.trim(),
+      baseUrl: normalizeBaseUrl(cfg.baseUrl, providerId),
+      model: cfg.model.trim(),
+    };
+    setConfigs((prev) => ({ ...prev, [providerId]: normalizedCfg }));
     // Persist to localStorage
     if (typeof window !== "undefined") {
       try {
         const stored = JSON.parse(localStorage.getItem("localrank_ai_providers") || "{}");
-        stored[providerId] = configs[providerId];
+        stored[providerId] = normalizedCfg;
         localStorage.setItem("localrank_ai_providers", JSON.stringify(stored));
       } catch {}
     }
     setSaved(providerId);
     setTimeout(() => {
       setSaved(null);
-      setExpandedId(null); // collapse after save
-    }, 1200);
+    }, 1500);
+  }
+
+  async function handleTest(providerId: string) {
+    const cfg = configs[providerId];
+    if (!cfg?.apiKey.trim()) {
+      setTestResult((prev) => ({
+        ...prev,
+        [providerId]: { ok: false, msg: "Ingresa una API Key primero." },
+      }));
+      return;
+    }
+    setTestingId(providerId);
+    setTestResult((prev) => {
+      const next = { ...prev };
+      delete next[providerId];
+      return next;
+    });
+    try {
+      const res = await fetch("/api/ai/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "Responde solo: OK" }],
+          model: cfg.model.trim() || undefined,
+          aiConfig: {
+            providerId,
+            apiKey: cfg.apiKey.trim(),
+            baseUrl: normalizeBaseUrl(cfg.baseUrl, providerId),
+            model: cfg.model.trim() || undefined,
+          },
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        text?: string;
+        error?: { message?: string };
+      } | null;
+      if (res.ok && data?.text) {
+        setTestResult((prev) => ({
+          ...prev,
+          [providerId]: { ok: true, msg: `Conexión exitosa (${cfg.model || "modelo por defecto"})` },
+        }));
+      } else {
+        setTestResult((prev) => ({
+          ...prev,
+          [providerId]: { ok: false, msg: data?.error?.message || `Error HTTP ${res.status}` },
+        }));
+      }
+    } catch {
+      setTestResult((prev) => ({
+        ...prev,
+        [providerId]: { ok: false, msg: "Error de red al probar conexión." },
+      }));
+    } finally {
+      setTestingId(null);
+    }
   }
 
   const enabledCount = Object.values(configs).filter((c) => c.enabled).length;
@@ -342,30 +414,40 @@ export default function AIProvidersPage() {
                   {/* Model */}
                   <div>
                     <label className="mb-1 block text-sm font-medium">Modelo</label>
-                    <select
+                    <input
+                      list={`models-${provider.id}`}
                       value={config.model}
                       onChange={(e) => updateConfig(provider.id, "model", e.target.value)}
+                      placeholder={provider.models[0] ?? "ID del modelo"}
                       className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-                    >
+                    />
+                    <datalist id={`models-${provider.id}`}>
                       {provider.models.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
+                        <option key={m} value={m} />
                       ))}
-                    </select>
+                    </datalist>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      O escribe un modelo personalizado en el campo de arriba.
+                      Elige una sugerencia o escribe cualquier ID de modelo compatible.
                     </p>
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       onClick={() => handleSave(provider.id)}
                       className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors"
                     >
                       {saved === provider.id ? "✓ Guardado" : "Guardar"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleTest(provider.id)}
+                      disabled={testingId === provider.id}
+                      className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+                    >
+                      {testingId === provider.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {testingId === provider.id ? "Probando..." : "Probar conexión"}
                     </button>
                     <a
                       href={provider.docsUrl}
@@ -376,6 +458,17 @@ export default function AIProvidersPage() {
                       Ver documentación →
                     </a>
                   </div>
+                  {testResult[provider.id] && (
+                    <div
+                      className={`rounded-md px-3 py-2 text-xs ${
+                        testResult[provider.id]!.ok
+                          ? "bg-green-50 text-green-700 border border-green-200"
+                          : "bg-red-50 text-red-700 border border-red-200"
+                      }`}
+                    >
+                      {testResult[provider.id]!.msg}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

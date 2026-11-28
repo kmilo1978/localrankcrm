@@ -30,6 +30,15 @@ const envSchema = z.object({
   NVIDIA_MODEL: z.string().optional(),
   NINEROUTER_API_TOKEN: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_MODEL: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().optional(),
+  DEEPSEEK_API_KEY: z.string().optional(),
+  DEEPSEEK_MODEL: z.string().optional(),
   ALLOW_SIGNUP: z.string().optional(),
   AGENT_COALESCE_MS: z.coerce.number().int().min(0).default(6000),
   WA_MOCK_ENABLED: z.string().optional(),
@@ -88,14 +97,62 @@ export function isMockEnabled(): boolean {
 
 /** true si hay proveedor de IA configurado (algún token presente y no vacío). */
 export function isAiConfigured(): boolean {
-  const openrouter = process.env.OPENROUTER_API_TOKEN;
-  const nvidia = process.env.NVIDIA_API_TOKEN;
-  const ninerouter = process.env.NINEROUTER_API_TOKEN;
-  const gemini = process.env.GEMINI_API_KEY;
-  return (
-    (typeof openrouter === "string" && openrouter.trim().length > 0) ||
-    (typeof nvidia === "string" && nvidia.trim().length > 0) ||
-    (typeof ninerouter === "string" && ninerouter.trim().length > 0) ||
-    (typeof gemini === "string" && gemini.trim().length > 0)
-  );
+  const keys = [
+    process.env.OPENROUTER_API_TOKEN,
+    process.env.NVIDIA_API_TOKEN,
+    process.env.NINEROUTER_API_TOKEN,
+    process.env.GEMINI_API_KEY,
+    process.env.OPENAI_API_KEY,
+    process.env.ANTHROPIC_API_KEY,
+    process.env.GROQ_API_KEY,
+    process.env.DEEPSEEK_API_KEY,
+  ];
+  return keys.some((k) => typeof k === "string" && k.trim().length > 0);
+}
+
+export type AiEnv = {
+  OPENROUTER_API_TOKEN?: string;
+  OPENROUTER_BASE_URL: string;
+  OPENROUTER_MODEL?: string;
+  OPENROUTER_JUDGE_MODEL?: string;
+  NVIDIA_API_TOKEN?: string;
+  NVIDIA_MODEL?: string;
+  NINEROUTER_API_TOKEN?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  OPENAI_API_KEY?: string;
+  OPENAI_MODEL?: string;
+  ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_MODEL?: string;
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
+  DEEPSEEK_API_KEY?: string;
+  DEEPSEEK_MODEL?: string;
+};
+
+/**
+ * Lee solo variables de IA sin exigir DATABASE_URL/WhatsApp/Auth.
+ * Evita que rutas de IA fallen cuando el CRM corre sin base de datos.
+ */
+export function getAiEnv(): AiEnv {
+  const clean = stripEmpty(process.env);
+  return {
+    OPENROUTER_API_TOKEN: clean.OPENROUTER_API_TOKEN,
+    OPENROUTER_BASE_URL: clean.OPENROUTER_BASE_URL || "https://openrouter.ai/api",
+    OPENROUTER_MODEL: clean.OPENROUTER_MODEL,
+    OPENROUTER_JUDGE_MODEL: clean.OPENROUTER_JUDGE_MODEL,
+    NVIDIA_API_TOKEN: clean.NVIDIA_API_TOKEN,
+    NVIDIA_MODEL: clean.NVIDIA_MODEL,
+    NINEROUTER_API_TOKEN: clean.NINEROUTER_API_TOKEN,
+    GEMINI_API_KEY: clean.GEMINI_API_KEY,
+    GEMINI_MODEL: clean.GEMINI_MODEL,
+    OPENAI_API_KEY: clean.OPENAI_API_KEY,
+    OPENAI_MODEL: clean.OPENAI_MODEL,
+    ANTHROPIC_API_KEY: clean.ANTHROPIC_API_KEY,
+    ANTHROPIC_MODEL: clean.ANTHROPIC_MODEL,
+    GROQ_API_KEY: clean.GROQ_API_KEY,
+    GROQ_MODEL: clean.GROQ_MODEL,
+    DEEPSEEK_API_KEY: clean.DEEPSEEK_API_KEY,
+    DEEPSEEK_MODEL: clean.DEEPSEEK_MODEL,
+  };
 }

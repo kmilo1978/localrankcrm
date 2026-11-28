@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ClipboardCopy, Download, FileText, Sparkles } from "lucide-react";
 import { generateId } from "@/lib/local-storage";
-import { crmAI, isAiConfigured } from "@/lib/ai-client";
+import { crmAI, isAiConfigured, isAnyAiConfigured } from "@/lib/ai-client";
 import { exportToJSON } from "@/lib/email-tools";
 
 type QuoteSection = { id: string; title: string; content: string };
@@ -15,6 +15,12 @@ export default function AiQuoterPage() {
   const [sections, setSections] = useState<QuoteSection[]>([]);
   const [generating, setGenerating] = useState(false);
   const [toast, setToast] = useState("");
+  const [aiReady, setAiReady] = useState(false);
+
+  useEffect(() => {
+    setAiReady(isAiConfigured());
+    void isAnyAiConfigured().then((ok) => setAiReady(ok));
+  }, []);
 
   function notify(m: string) { setToast(m); setTimeout(() => setToast(""), 2500); }
 
@@ -22,7 +28,7 @@ export default function AiQuoterPage() {
     if (!clientName.trim() || !projectDesc.trim()) return;
     setGenerating(true);
 
-    if (isAiConfigured()) {
+    if (aiReady || isAiConfigured()) {
       const result = await crmAI(`Genera una propuesta comercial profesional para:
 Cliente: ${clientName}
 Proyecto: ${projectDesc}
@@ -88,7 +94,7 @@ Estructura la propuesta con secciones claras: Resumen Ejecutivo, Alcance, Metodo
               {generating ? "Generando..." : "Generar propuesta"}
             </button>
           </div>
-          {!isAiConfigured() && <p className="mt-2 text-[10px] text-amber-600">⚠ Sin API key de OpenRouter — se generará con plantilla local. Configura en Ajustes → IA/APIs para IA real.</p>}
+          {!aiReady && <p className="mt-2 text-[10px] text-amber-600">⚠ Sin API key de IA — se generará con plantilla local. Configura en Ajustes → IA / APIs para IA real.</p>}
         </div>
 
         {/* Generated proposal */}

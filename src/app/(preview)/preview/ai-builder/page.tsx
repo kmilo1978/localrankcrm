@@ -1,8 +1,16 @@
 "use client";
 import { useState, useEffect } from "react";
 import { Bot, CheckCircle2, Lightbulb, Send, Settings, Sparkles, Wand2, Zap } from "lucide-react";
-import { generateId } from "@/lib/local-storage";
-import { crmAI, isAiConfigured, AI_AGENTS, AI_MODELS, callAI, saveAiKey } from "@/lib/ai-client";
+import { generateId, loadFromStorage } from "@/lib/local-storage";
+import {
+  isAiConfigured,
+  isAnyAiConfigured,
+  getPreferredModel,
+  AI_AGENTS,
+  AI_MODELS,
+  callAI,
+  saveAiKey,
+} from "@/lib/ai-client";
 import type { AiMessage } from "@/lib/ai-client";
 
 type AiAction = { id: string; prompt: string; module: string; action: string; result: string; timestamp: string };
@@ -33,24 +41,28 @@ export default function AiBuilderPage() {
   const [prompt, setPrompt] = useState("");
   const [module, setModule] = useState("auto");
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
-  const [selectedModel, setSelectedModel] = useState("deepseek/deepseek-chat-v3-0324:free");
+  const [selectedModel, setSelectedModel] = useState("openai/gpt-4o-mini");
   const [history, setHistory] = useState<AiAction[]>([]);
   const [loading, setLoading] = useState(false);
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyInput, setKeyInput] = useState("");
   const [connected, setConnected] = useState(false);
 
-  // Check connection on mount
-  useEffect(() => { setConnected(isAiConfigured()); }, []);
+  // Check connection (browser or server) and preferred model on mount
+  useEffect(() => {
+    setSelectedModel(getPreferredModel());
+    setConnected(isAiConfigured());
+    void isAnyAiConfigured().then((ok) => {
+      if (ok) setConnected(true);
+    });
+  }, []);
 
   function executePrompt() {
     if (!prompt.trim()) return;
     setLoading(true);
 
     const detectedModule = detectModule(prompt);
-    
-    // Always try real AI first (key might have been set in Settings)
-    const hasKey = isAiConfigured();
+    const hasKey = connected || isAiConfigured();
     if (hasKey !== connected) setConnected(hasKey);
 
     if (hasKey) {
@@ -58,13 +70,14 @@ export default function AiBuilderPage() {
       const agent = selectedAgent ? AI_AGENTS.find(a => a.id === selectedAgent) : null;
       const systemContent = agent?.system || "Eres un asistente de CRM empresarial (LocalRank CRM). Ayudas a gestionar contactos, ventas, tareas, emails y automatizaciones. Responde en español, sé conciso y ejecuta las acciones que te pidan. Si te preguntan sobre datos del CRM, usa la información proporcionada para responder con datos reales.";
       
-      // Gather CRM context
+      // Gather CRM context using workspace-scoped storage
       let crmContext = "";
       try {
-        const contacts = JSON.parse(localStorage.getItem("localrank_contacts") || localStorage.getItem("contacts") || "[]");
-        const tasks = JSON.parse(localStorage.getItem("localrank_tasks") || localStorage.getItem("tasks") || "[]");
-        const opportunities = JSON.parse(localStorage.getItem("localrank_opportunities") || localStorage.getItem("opportunities") || "[]");
-        crmContext = `\n\nDATOS DEL CRM:\n- ${contacts.length} contactos: ${contacts.slice(0, 5).map((c: {name:string;company?:string;email?:string;phone?:string}) => `${c.name} (${c.company || ""}, ${c.email || ""}, ${c.phone || ""})`).join("; ")}\n- ${tasks.length} tareas (${tasks.filter((t:{status:string}) => t.status !== "completed").length} pendientes)\n- ${opportunities.length} oportunidades`;
+        const contacts = loadFromStorage<Array<{ name: string; company?: string; email?: string; phone?: string }>>("contacts", []);
+        const tasks = loadFromStorage<Array<{ status?: string; done?: boolean }>>("tasks", []);
+        const opportunities = loadFromStorage<Array<unknown>>("opportunities", []);
+        const pendingCount = tasks.filter((t) => !t.done && t.status !== "completed").length;
+        crmContext = `\n\nDATOS DEL CRM:\n- ${contacts.length} contactos: ${contacts.slice(0, 5).map((c) => `${c.name} (${c.company || ""}, ${c.email || ""}, ${c.phone || ""})`).join("; ")}\n- ${tasks.length} tareas (${pendingCount} pendientes)\n- ${opportunities.length} oportunidades`;
       } catch {}
 
       const msgs: AiMessage[] = [

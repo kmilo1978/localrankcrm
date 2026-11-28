@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { chatJson, extractJson } from "@/lib/ai";
+import { buildCompletionsUrl, chatJson, chatText, extractJson } from "@/lib/ai";
 
 describe("extractJson (extracción robusta)", () => {
   it("JSON limpio", () => {
@@ -33,6 +33,13 @@ describe("chatJson (reintentos y errores tipados)", () => {
     vi.stubEnv("META_WEBHOOK_VERIFY_TOKEN", "verify-test");
     vi.stubEnv("OPENROUTER_API_TOKEN", "token-test");
     vi.stubEnv("OPENROUTER_MODEL", "modelo-test");
+    vi.stubEnv("GEMINI_API_KEY", "");
+    vi.stubEnv("NVIDIA_API_TOKEN", "");
+    vi.stubEnv("NINEROUTER_API_TOKEN", "");
+    vi.stubEnv("OPENAI_API_KEY", "");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
   });
 
   afterEach(() => {
@@ -99,5 +106,81 @@ describe("chatJson (reintentos y errores tipados)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe("not_configured");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("OPENROUTER_API_TOKEN sin OPENROUTER_MODEL → usa modelo por defecto", async () => {
+    vi.stubEnv("OPENROUTER_MODEL", "");
+    const fetchMock = vi.fn().mockResolvedValue(
+      providerResponse('{"action":"reply","text":"ok"}')
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await chatJson(schema, [{ role: "user", content: "hola" }]);
+    expect(result.ok).toBe(true);
+    const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string);
+    expect(body.model).toBe("openai/gpt-4o-mini");
+  });
+
+  it("GEMINI_API_KEY sin OPENROUTER_MODEL → URL /v1beta/openai/chat/completions sin /v1 duplicado", async () => {
+    vi.stubEnv("OPENROUTER_API_TOKEN", "");
+    vi.stubEnv("OPENROUTER_MODEL", "");
+    vi.stubEnv("GEMINI_API_KEY", "AIza-test-key");
+    const fetchMock = vi.fn().mockResolvedValue(
+      providerResponse('{"action":"reply","text":"hola"}')
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await chatJson(schema, [{ role: "user", content: "hola" }]);
+    expect(result.ok).toBe(true);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    );
+    const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string);
+    expect(body.model).toBe("gemini-2.0-flash");
+  });
+
+  it("override de Anthropic usa /v1/messages y x-api-key", async () => {
+    vi.stubEnv("OPENROUTER_API_TOKEN", "");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ content: [{ type: "text", text: "Respuesta Claude" }] }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await chatText([{ role: "user", content: "hola" }], {
+      override: {
+        providerId: "anthropic",
+        apiKey: "sk-ant-test-123456",
+        baseUrl: "https://api.anthropic.com/v1",
+        model: "claude-sonnet-4-20250514",
+      },
+    });
+    expect(res).toEqual({ ok: true, text: "Respuesta Claude" });
+    expect(fetchMock.mock.calls[0]![0]).toBe("https://api.anthropic.com/v1/messages");
+  });
+});
+
+describe("buildCompletionsUrl (normalización multi-proveedor)", () => {
+  it("normaliza OpenRouter, Gemini, OpenAI y Perplexity sin duplicar /v1", () => {
+    expect(buildCompletionsUrl("https://openrouter.ai/api", "openrouter")).toBe(
+      "https://openrouter.ai/api/v1/chat/completions"
+    );
+    expect(buildCompletionsUrl("https://openrouter.ai/api/v1", "openrouter")).toBe(
+      "https://openrouter.ai/api/v1/chat/completions"
+    );
+    expect(buildCompletionsUrl("https://generativelanguage.googleapis.com/v1beta", "google")).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    );
+    expect(buildCompletionsUrl("https://generativelanguage.googleapis.com/v1beta/openai", "google")).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    );
+    expect(buildCompletionsUrl("https://api.openai.com/v1", "openai")).toBe(
+      "https://api.openai.com/v1/chat/completions"
+    );
+    expect(buildCompletionsUrl("https://api.perplexity.ai", "perplexity")).toBe(
+      "https://api.perplexity.ai/chat/completions"
+    );
   });
 });

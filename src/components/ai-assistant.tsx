@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Bot, Mic, MicOff, Minimize2, Send, Sparkles, X } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
+import { getActiveClientAiConfig } from "@/lib/ai-client";
 
 type Message = {
   id: string;
@@ -263,11 +264,17 @@ export function AiAssistant() {
         .map((m) => ({ role: m.role, content: m.content }));
 
       const crmContext = getCrmContext();
+      const aiConfig = getActiveClientAiConfig();
 
       const res = await fetch("/api/agent/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, history, crmContext }),
+        body: JSON.stringify({
+          message: text,
+          history,
+          crmContext,
+          ...(aiConfig ? { aiConfig } : {}),
+        }),
       });
 
       let reply: string;
