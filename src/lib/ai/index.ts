@@ -238,6 +238,7 @@ export async function chatJson<T>(
     model?: string;
     judge?: boolean;
     timeoutMs?: number;
+    maxAttempts?: number;
     override?: ProviderOverride;
   }
 ): Promise<ChatJsonResult<T>> {
@@ -250,8 +251,9 @@ export async function chatJson<T>(
     };
   }
 
+  const attempts = opts?.maxAttempts ?? MAX_ATTEMPTS;
   let lastDetail = "";
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const attemptMessages: ChatMessage[] =
       attempt === 1
         ? messages
@@ -280,7 +282,7 @@ export async function chatJson<T>(
       return { ok: true, data: parsed.data, raw };
     } catch (err) {
       lastDetail = err instanceof Error ? err.message : String(err);
-      if (attempt < MAX_ATTEMPTS) {
+      if (attempt < attempts) {
         await sleep(RETRY_DELAY_MS * attempt);
       }
     }

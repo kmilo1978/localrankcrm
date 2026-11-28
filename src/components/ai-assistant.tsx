@@ -20,34 +20,60 @@ const SUGGESTIONS = [
   "Crea una tarea: Llamar a cliente mañana",
 ];
 
-/** Collect CRM data from localStorage to send as context to the AI. */
+/** Strip heavy base64 images/blobs and trim lists so Vercel never hits 413 Payload Too Large. */
+function trimItems(
+  items: unknown,
+  limit: number
+): Record<string, unknown>[] {
+  if (!Array.isArray(items)) return [];
+  const out: Record<string, unknown>[] = [];
+  for (const item of items.slice(0, limit)) {
+    if (!item || typeof item !== "object") continue;
+    const copy: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(item as Record<string, unknown>)) {
+      if (k === "image" || k === "avatar" || k === "screenshot" || k === "html") continue;
+      if (typeof v === "string") {
+        if (v.startsWith("data:image/")) continue;
+        copy[k] = v.length > 400 ? v.slice(0, 400) : v;
+      } else if (Array.isArray(v)) {
+        copy[k] = v.slice(0, 10);
+      } else {
+        copy[k] = v;
+      }
+    }
+    out.push(copy);
+  }
+  return out;
+}
+
+/** Collect compact CRM data from localStorage to send as context to the AI. */
 function getCrmContext(): Record<string, unknown> {
   return {
-    contacts: loadFromStorage("contacts", []),
-    pipelineStages: loadFromStorage("pipeline_stages", []),
-    pipelineLeads: loadFromStorage("pipeline_leads", []),
-    inboxConversations: loadFromStorage("inbox_conversations", []),
-    calendarAppointments: loadFromStorage("calendar_appointments", []),
-    focusTasks: loadFromStorage("focus_tasks", []),
-    checklists: loadFromStorage("checklists_v2", []),
-    meetingReminders: loadFromStorage("meeting_reminders", []),
-    automations: loadFromStorage("crm_automations", []),
-    proposals: loadFromStorage("proposals", []),
-    projects: loadFromStorage("projects_v3", []),
-    socialProfiles: loadFromStorage("social_profiles", []),
-    coldContacts: loadFromStorage("cold_contacts", []),
-    carteraInvoices: loadFromStorage("cartera_invoices", []),
-    carteraAgreements: loadFromStorage("cartera_agreements", []),
-    formEntries: loadFromStorage("crm_form_entries", []),
-    crmForms: loadFromStorage("crm_forms", []),
-    radarClips: loadFromStorage("radar_clips", []),
-    linkedinProfiles: loadFromStorage("linkedin_profiles", []),
-    notes: loadFromStorage("notes", []),
+    contacts: trimItems(loadFromStorage("contacts", []), 150),
+    pipelineStages: trimItems(loadFromStorage("pipeline_stages", []), 20),
+    pipelineLeads: trimItems(loadFromStorage("pipeline_leads", []), 100),
+    inboxConversations: trimItems(loadFromStorage("inbox_conversations", []), 20),
+    calendarAppointments: trimItems(loadFromStorage("calendar_appointments", []), 15),
+    focusTasks: trimItems(loadFromStorage("focus_tasks", []), 15),
+    checklists: trimItems(loadFromStorage("checklists_v2", []), 15),
+    meetingReminders: trimItems(loadFromStorage("meeting_reminders", []), 15),
+    automations: trimItems(loadFromStorage("crm_automations", []), 10),
+    proposals: trimItems(loadFromStorage("proposals", []), 10),
+    projects: trimItems(loadFromStorage("projects_v3", []), 10),
+    socialProfiles: trimItems(loadFromStorage("social_profiles", []), 20),
+    coldContacts: trimItems(loadFromStorage("cold_contacts", []), 20),
+    carteraInvoices: trimItems(loadFromStorage("cartera_invoices", []), 15),
+    carteraAgreements: trimItems(loadFromStorage("cartera_agreements", []), 10),
+    formEntries: trimItems(loadFromStorage("crm_form_entries", []), 10),
+    crmForms: trimItems(loadFromStorage("crm_forms", []), 10),
+    radarClips: trimItems(loadFromStorage("radar_clips", []), 10),
+    linkedinProfiles: trimItems(loadFromStorage("linkedin_profiles", []), 15),
+    notes: trimItems(loadFromStorage("notes", []), 15),
     todos: loadFromStorage("todos", {}),
-    companies: loadFromStorage("companies", []),
-    tasks: loadFromStorage("tasks", []),
-    suppliers: loadFromStorage("suppliers", []),
-    reminders: loadFromStorage("reminders_v2", []),
+    companies: trimItems(loadFromStorage("companies", []), 20),
+    tasks: trimItems(loadFromStorage("tasks", []), 20),
+    suppliers: trimItems(loadFromStorage("suppliers", []), 20),
+    reminders: trimItems(loadFromStorage("reminders_v2", []), 15),
   };
 }
 
@@ -281,10 +307,17 @@ export function AiAssistant() {
       let actionNote = "";
 
       if (!res.ok) {
-        const err = await res.json().catch(() => null);
+        const rawText = await res.text().catch(() => "");
+        let errMsg: string | undefined;
+        try {
+          const parsed = JSON.parse(rawText) as { error?: { message?: string } };
+          errMsg = parsed?.error?.message;
+        } catch {
+          // non-JSON response (e.g. Vercel 413/500/504)
+        }
         reply = res.status === 503
-          ? "⚠️ El asistente IA no está configurado. Agrega GEMINI_API_KEY o OPENROUTER_API_TOKEN en las variables de entorno."
-          : err?.error?.message ?? "Hubo un error. Intenta de nuevo.";
+          ? "⚠️ El asistente IA no está configurado. Agrega tu clave en Ajustes → IA / APIs o en las variables de entorno."
+          : errMsg ?? `Error ${res.status}: ${rawText ? rawText.slice(0, 140) : "No se pudo completar la consulta."}`;
       } else {
         const data = await res.json();
         reply = data.text;

@@ -4,12 +4,13 @@ import { isAiConfigured } from "@/lib/env";
 import { chatJson, type ChatMessage } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const aiConfigSchema = z
   .object({
     providerId: z.string().optional(),
     apiKey: z.string().trim().min(1),
-    baseUrl: z.string().url().optional(),
+    baseUrl: z.string().optional(),
     model: z.string().optional(),
   })
   .optional();
@@ -46,23 +47,24 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const body = await parseBody(req, bodySchema);
-  if (!body.ok) return body.response;
+  try {
+    const body = await parseBody(req, bodySchema);
+    if (!body.ok) return body.response;
 
-  const { message, history, crmContext, aiConfig } = body.data;
-  const hasServerAi = isAiConfigured();
-  const hasClientAi = Boolean(aiConfig?.apiKey);
+    const { message, history, crmContext, aiConfig } = body.data;
+    const hasServerAi = isAiConfigured();
+    const hasClientAi = Boolean(aiConfig?.apiKey);
 
-  if (!hasServerAi && !hasClientAi) {
-    return apiError(
-      503,
-      "ai_not_configured",
-      "No hay proveedor de IA configurado. Agrega tu API key en Ajustes → IA / APIs o en las variables de entorno."
-    );
-  }
+    if (!hasServerAi && !hasClientAi) {
+      return apiError(
+        503,
+        "ai_not_configured",
+        "No hay proveedor de IA configurado. Agrega tu API key en Ajustes → IA / APIs o en las variables de entorno."
+      );
+    }
 
-  // Build data summary from client-provided CRM context
-  const dataSummary = buildDataSummary(crmContext ?? {});
+    // Build data summary from client-provided CRM context
+    const dataSummary = buildDataSummary(crmContext ?? {});
 
   const systemPrompt = `Eres el asistente IA del CRM LocalRank. Ayudas al dueño del negocio a consultar y entender TODOS los datos de su CRM: contactos, leads, pipeline, conversaciones, calendario, tareas, checklists, recordatorios de reunión, automatizaciones, propuestas, proyectos, social outreach, prospección, facturación/cartera, formularios, radar y LinkedIn. Respondes en español, de forma concisa y directa.
 
@@ -119,27 +121,45 @@ Usa **negritas** y bullet points (•). No agregues nada fuera del JSON.`;
 
   // Prioriza el proveedor configurado explícitamente en Ajustes del cliente si está activo;
   // si falla o no existe, usa la configuración del servidor (y viceversa).
-  let result = hasClientAi
-    ? await chatJson(CrmChatResponse, messages, { override: aiConfig })
-    : await chatJson(CrmChatResponse, messages);
+    let result = hasClientAi
+      ? await chatJson(CrmChatResponse, messages, {
+          override: aiConfig,
+          maxAttempts: 2,
+          timeoutMs: 25_000,
+        })
+      : await chatJson(CrmChatResponse, messages, {
+          maxAttempts: 2,
+          timeoutMs: 25_000,
+        });
 
-  if (!result.ok && hasClientAi && hasServerAi) {
-    result = await chatJson(CrmChatResponse, messages);
-  }
-
-  if (!result.ok) {
-    if (result.error === "not_configured") {
-      return apiError(503, "ai_not_configured", "Proveedor de IA no configurado.");
+    if (!result.ok && hasClientAi && hasServerAi) {
+      result = await chatJson(CrmChatResponse, messages, {
+        maxAttempts: 2,
+        timeoutMs: 25_000,
+      });
     }
-    console.error("[agent/chat] LLM error:", result.detail);
+
+    if (!result.ok) {
+      if (result.error === "not_configured") {
+        return apiError(503, "ai_not_configured", "Proveedor de IA no configurado.");
+      }
+      console.error("[agent/chat] LLM error:", result.detail);
+      return apiError(
+        502,
+        "ai_error",
+        `Error del proveedor de IA: ${result.detail}`
+      );
+    }
+
+    return Response.json({ text: result.data.text, action: result.data.action ?? null });
+  } catch (err) {
+    console.error("[agent/chat] unhandled error:", err);
     return apiError(
-      502,
-      "ai_error",
-      `Error del proveedor de IA: ${result.detail}`
+      500,
+      "internal",
+      `Error interno al procesar la consulta: ${err instanceof Error ? err.message : "desconocido"}`
     );
   }
-
-  return Response.json({ text: result.data.text, action: result.data.action ?? null });
 }
 
 /** Builds a human-readable summary of the CRM data sent from the client. */
@@ -150,7 +170,8 @@ function buildDataSummary(ctx: Record<string, unknown>): string {
   const contacts = Array.isArray(ctx.contacts) ? ctx.contacts : [];
   if (contacts.length > 0) {
     sections.push(`CONTACTOS (${contacts.length} total):`);
-    for (const c of contacts.slice(0, 50)) {
+    for (const c of contacts.slice(0, 150)) {
+      if (!c || typeof c !== "object") continue;
       const contact = c as Record<string, unknown>;
       if (contact.archived) continue;
       let line = `• ${contact.name || "Sin nombre"}`;
@@ -163,7 +184,13 @@ function buildDataSummary(ctx: Record<string, unknown>): string {
       if (notes.length > 0) {
         const noteTexts = notes
           .slice(0, 3)
-          .map((n: unknown) => (n as Record<string, unknown>).content || "")
+          .map((n: unknown) =>
+            typeof n === "string"
+              ? n
+              : n && typeof n === "object"
+                ? String((n as Record<string, unknown>).content || "")
+                : ""
+          )
           .filter(Boolean);
         if (noteTexts.length > 0) line += ` | Notas: ${noteTexts.join("; ").slice(0, 150)}`;
       }
@@ -172,11 +199,12 @@ function buildDataSummary(ctx: Record<string, unknown>): string {
       if (reminders.length > 0) {
         const reminderTexts = reminders
           .slice(0, 2)
+          .filter((r: unknown) => r && typeof r === "object")
           .map((r: unknown) => {
             const rem = r as Record<string, unknown>;
-            return `${rem.text}${rem.date ? ` (${rem.date})` : ""}${rem.done ? " ✓" : ""}`;
+            return `${rem.text || ""}${rem.date ? ` (${rem.date})` : ""}${rem.done ? " ✓" : ""}`;
           });
-        line += ` | Recordatorios: ${reminderTexts.join("; ")}`;
+        if (reminderTexts.length > 0) line += ` | Recordatorios: ${reminderTexts.join("; ")}`;
       }
       sections.push(line);
     }

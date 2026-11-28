@@ -4,6 +4,7 @@ import { isAiConfigured } from "@/lib/env";
 import { chatText } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const bodySchema = z.object({
   messages: z
