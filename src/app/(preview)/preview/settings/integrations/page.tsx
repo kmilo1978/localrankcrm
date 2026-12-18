@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Check, ExternalLink, Key, Link2, Plus, Shield, Zap } from "lucide-react";
 import { loadFromStorage, saveToStorage } from "@/lib/local-storage";
 import { LetyIntegrationCard } from "@/components/settings/lety-integration-card";
+import { ComposioIntegrationCard } from "@/components/settings/composio-integration-card";
 
 type IntegrationConfig = { id: string; platform: string; apiKey: string; connected: boolean; connectedAt: string };
 
@@ -108,6 +109,9 @@ export default function IntegrationsPage() {
       {/* Lety.ai real integration */}
       <LetyIntegrationCard />
 
+      {/* Composio real SDK integration */}
+      <ComposioIntegrationCard />
+
       {/* Recommendation banner */}
       <div className="rounded-lg border border-violet-200 bg-violet-50 p-4">
         <div className="flex items-start gap-3">
@@ -119,8 +123,8 @@ export default function IntegrationsPage() {
         </div>
       </div>
 
-      {/* Platforms */}
-      {Object.entries(PLATFORMS).map(([key, platform]) => {
+      {/* Platforms (excluye composio porque ya usa su tarjeta real arriba) */}
+      {Object.entries(PLATFORMS).filter(([key]) => key !== "composio").map(([key, platform]) => {
         const int = integrations.find((i) => i.platform === key);
         const isConnected = int?.connected || false;
         return (

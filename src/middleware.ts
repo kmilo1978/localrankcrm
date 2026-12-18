@@ -30,7 +30,10 @@ export function middleware(request: NextRequest) {
     pathname === "/" ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/icon") ||
-    pathname.startsWith("/favicon");
+    pathname.startsWith("/favicon") ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname === "/offline.html";
 
   if (!isPublicRoute && !pathname.startsWith("/api/")) {
     // Check for Better Auth session cookie
@@ -70,6 +73,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.svg|icon.svg|robots.txt).*)",
+    "/((?!_next/static|_next/image|favicon.svg|icon.svg|icons/|manifest.webmanifest|sw.js|offline.html|robots.txt).*)",
   ],
 };

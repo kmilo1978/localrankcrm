@@ -1,0 +1,306 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Check,
+  ExternalLink,
+  Key,
+  Link2,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+
+type ConnectedAccount = { id: string; toolkit: string; status: string };
+type AuthConfig = { id: string; name: string; toolkit: string };
+
+type ComposioStatus = {
+  ok: boolean;
+  sdkInstalled: boolean;
+  envConfigured: boolean;
+  connected: boolean;
+  userId?: string;
+  accounts?: ConnectedAccount[];
+  authConfigs?: AuthConfig[];
+  message?: string;
+  error?: string;
+};
+
+export function ComposioIntegrationCard() {
+  const [status, setStatus] = useState<ComposioStatus | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+  const [workingId, setWorkingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadStatus();
+  }, []);
+
+  async function loadStatus() {
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/composio/status", { cache: "no-store" });
+      const data = (await res.json()) as ComposioStatus;
+      setStatus(data);
+      if (!data.ok && data.error) setErrorMsg(data.error);
+    } catch {
+      setErrorMsg("No se pudo consultar el estado de Composio en el servidor.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function validateKey() {
+    if (!apiKeyInput.trim()) return;
+    setLoading(true);
+    setErrorMsg("");
+    setNotice("");
+    try {
+      const res = await fetch("/api/composio/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiKey: apiKeyInput.trim() }),
+      });
+      const data = (await res.json()) as ComposioStatus;
+      setStatus(data);
+      if (data.ok && data.connected) {
+        setNotice("Clave válida verificada contra Composio. Para dejarla fija, agrégala como COMPOSIO_API_KEY en tu archivo .env.");
+      } else {
+        setErrorMsg(data.error || "No se pudo validar la clave en Composio.");
+      }
+    } catch {
+      setErrorMsg("Error de red al validar la clave de Composio.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function startOAuth(authConfigId: string) {
+    setWorkingId(authConfigId);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/composio/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          authConfigId,
+          ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
+        }),
+      });
+      const data = (await res.json()) as { ok: boolean; redirectUrl?: string; error?: string };
+      if (!data.ok || !data.redirectUrl) {
+        setErrorMsg(data.error || "No se pudo iniciar la conexión OAuth.");
+        return;
+      }
+      window.open(data.redirectUrl, "_blank", "noopener,noreferrer");
+      setNotice("Se abrió la ventana de autorización OAuth. Al terminar, pulsa Actualizar.");
+    } catch {
+      setErrorMsg("Error al iniciar OAuth con Composio.");
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function disconnectAccount(accountId: string) {
+    setWorkingId(accountId);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/composio/connect", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountId,
+          ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
+        }),
+      });
+      const data = (await res.json()) as { ok: boolean; error?: string };
+      if (!data.ok) {
+        setErrorMsg(data.error || "No se pudo desconectar la cuenta.");
+        return;
+      }
+      setNotice("Cuenta desconectada correctamente.");
+      await loadStatus();
+    } catch {
+      setErrorMsg("Error al desconectar la cuenta en Composio.");
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  const accounts = status?.accounts || [];
+  const authConfigs = status?.authConfigs || [];
+
+  return (
+    <div className="rounded-lg border border-indigo-200 bg-card overflow-hidden">
+      <div className="px-5 py-4 bg-muted/50 border-b flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-700 text-white font-bold text-sm">
+            C
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="font-semibold">Composio.dev (OAuth real para 250+ apps)</h4>
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                API v3 lista
+              </span>
+              {status?.connected && (
+                <span className="flex items-center gap-1 rounded-full bg-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-900">
+                  <Check className="h-3 w-3" />Conectado
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Conecta Gmail, Google Calendar, Sheets, Drive, Slack, HubSpot y más con OAuth real desde tu servidor.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => void loadStatus()}
+            disabled={loading}
+            className="flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Actualizar
+          </button>
+          <a
+            href="https://app.composio.dev/settings"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 text-xs text-brand hover:underline"
+          >
+            <ExternalLink className="h-3 w-3" />Obtener clave
+          </a>
+        </div>
+      </div>
+
+      <div className="p-5 space-y-4">
+        {/* Estado real del servidor */}
+        <div className="grid grid-cols-1 gap-2 xl:grid-cols-3 text-xs">
+          <div className="rounded border bg-muted/30 p-3">
+            <p className="text-muted-foreground">Conector backend</p>
+            <p className="mt-1 font-semibold text-emerald-700">API REST v3 lista</p>
+          </div>
+          <div className="rounded border bg-muted/30 p-3">
+            <p className="text-muted-foreground">COMPOSIO_API_KEY (.env)</p>
+            <p className={`mt-1 font-semibold ${status?.envConfigured ? "text-emerald-700" : "text-amber-700"}`}>
+              {status?.envConfigured ? "Configurado en .env" : "Pendiente en .env"}
+            </p>
+          </div>
+          <div className="rounded border bg-muted/30 p-3">
+            <p className="text-muted-foreground">Cuentas vinculadas</p>
+            <p className="mt-1 font-semibold text-foreground">{accounts.length}</p>
+          </div>
+        </div>
+
+        {/* Validador real de API key */}
+        <div className="rounded-lg border bg-muted/20 p-4 space-y-2">
+          <label className="text-xs font-medium flex items-center gap-1.5">
+            <Key className="h-3.5 w-3.5 text-muted-foreground" />
+            Probar API key de Composio en vivo
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type={showKey ? "text" : "password"}
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder="ak_xxxxxxxxxxxxxxxx o comp_xxxxxxxxxxxxxxxx"
+              className="flex-1 min-w-[200px] rounded-md border bg-background px-3 py-2 text-xs font-mono focus:border-brand focus:outline-none"
+            />
+            <button onClick={() => setShowKey(!showKey)} className="rounded-md border px-3 py-2 text-xs hover:bg-muted">
+              {showKey ? "Ocultar" : "Ver"}
+            </button>
+            <button
+              onClick={() => void validateKey()}
+              disabled={loading || !apiKeyInput.trim()}
+              className="rounded-md bg-indigo-700 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+            >
+              Validar con Composio
+            </button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Esta prueba llama directamente al servidor real de Composio. Para guardarla de forma permanente agrega <code>COMPOSIO_API_KEY</code> en tu archivo <code>.env</code> y reinicia el servidor.
+          </p>
+        </div>
+
+        {notice && (
+          <div className="rounded border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+            {notice}
+          </div>
+        )}
+        {errorMsg && (
+          <div className="rounded border border-red-200 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-300">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Cuentas reales conectadas */}
+        {accounts.length > 0 && (
+          <div className="space-y-2">
+            <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Cuentas OAuth activas ({accounts.length})
+            </h5>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {accounts.map((acc) => (
+                <div key={acc.id} className="flex items-center justify-between gap-2 rounded border bg-background p-3 text-xs">
+                  <div>
+                    <p className="font-semibold capitalize">{acc.toolkit}</p>
+                    <p className="text-[11px] text-muted-foreground">Estado: {acc.status}</p>
+                  </div>
+                  <button
+                    onClick={() => void disconnectAccount(acc.id)}
+                    disabled={workingId === acc.id}
+                    className="rounded border border-red-200 p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    title="Desconectar cuenta"
+                    aria-label={`Desconectar ${acc.toolkit}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Auth Configs reales disponibles para conectar */}
+        {authConfigs.length > 0 && (
+          <div className="space-y-2">
+            <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Apps listas para conectar con OAuth ({authConfigs.length})
+            </h5>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {authConfigs.map((cfg) => (
+                <div key={cfg.id} className="flex items-center justify-between gap-2 rounded border bg-background p-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate">{cfg.name}</p>
+                    <p className="text-[11px] text-muted-foreground capitalize">{cfg.toolkit}</p>
+                  </div>
+                  <button
+                    onClick={() => void startOAuth(cfg.id)}
+                    disabled={workingId === cfg.id}
+                    className="flex shrink-0 items-center gap-1 rounded bg-indigo-700 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+                  >
+                    <Link2 className="h-3 w-3" />Conectar
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {status?.connected && authConfigs.length === 0 && (
+          <p className="text-xs text-muted-foreground">
+            Conexión verificada con Composio. Ahora crea una configuración de autenticación (por ejemplo Gmail o Google Calendar) en{" "}
+            <a href="https://app.composio.dev/apps" target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
+              app.composio.dev/apps
+            </a>{" "}
+            y pulsa <strong>Actualizar</strong> para vincularla aquí.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

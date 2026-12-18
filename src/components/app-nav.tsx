@@ -58,6 +58,7 @@ import { cn, initials } from "@/lib/utils";
 import { signOut } from "@/lib/auth/client";
 import { getActiveWorkspaceId, loadFromStorage } from "@/lib/local-storage";
 import { useEvents } from "@/components/use-events";
+import { PwaInstallButton } from "@/components/pwa-provider";
 
 // Navigation organized by categories (as per architecture)
 type NavItem = { href: string; label: string; icon: typeof LayoutDashboard; badge?: boolean | string };
@@ -199,6 +200,13 @@ export function AppNav({
     setMobileOpen(false);
   }, [pathname]);
 
+  // Open mobile drawer when triggered from the bottom navigation "Más" button
+  useEffect(() => {
+    const open = () => setMobileOpen(true);
+    window.addEventListener("localrank-open-mobile-menu", open);
+    return () => window.removeEventListener("localrank-open-mobile-menu", open);
+  }, []);
+
   return (
     <>
       {/* Mobile hamburger button */}
@@ -292,6 +300,9 @@ export function AppNav({
 
       {/* Help & Support */}
       <div className="mb-1 space-y-0.5 border-t border-white/10 pt-2">
+        <div className="mb-1">
+          <PwaInstallButton />
+        </div>
         <Link href={`${prefix}/docs`} className={cn("flex items-center gap-[10px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors", pathname === `${prefix}/docs` || pathname === "/docs" ? "bg-[var(--sidebar-active)] text-[var(--sidebar-active-text)]" : "text-white/50 hover:text-white/80 hover:bg-white/5")}>
           <Book className="h-[14px] w-[14px]" strokeWidth={1.5} /><span>Documentación</span>
         </Link>

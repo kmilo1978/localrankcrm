@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { accentCssVariables, DEFAULT_BRANDING } from "@/lib/branding";
 import { getBranding } from "@/server/branding";
@@ -12,6 +12,16 @@ const geist = Geist({
 });
 
 export const dynamic = "force-dynamic";
+
+export async function generateViewport(): Promise<Viewport> {
+  const branding = await getBranding().catch(() => DEFAULT_BRANDING);
+  return {
+    themeColor: branding.accent || "#00288e",
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+  };
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const branding = await getBranding().catch(() => DEFAULT_BRANDING);
@@ -37,9 +47,13 @@ export async function generateMetadata(): Promise<Metadata> {
       title: "LocalRank CRM",
       description: "Plataforma de ventas y prospección inteligente con IA, omnicanal y pipeline visual.",
     },
+    manifest: "/manifest.webmanifest",
     icons: {
-      icon: "/favicon.svg",
-      apple: "/icon.svg",
+      icon: [
+        { url: "/favicon.svg", type: "image/svg+xml" },
+        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
     },
   };
 }
