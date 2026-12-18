@@ -30,6 +30,9 @@ export function useEvents(handlers: EventHandlers): void {
   handlersRef.current = handlers;
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.location.pathname.startsWith("/preview")) {
+      return;
+    }
     const source = new EventSource("/api/events");
     let hadError = false;
 

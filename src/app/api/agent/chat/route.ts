@@ -32,11 +32,14 @@ const bodySchema = z.object({
 });
 
 /** Esquema de respuesta del modelo. */
+const CrmActionSchema = z.object({
+  type: z.string(),
+}).passthrough();
+
 const CrmChatResponse = z.object({
   text: z.string().min(1),
-  action: z.object({
-    type: z.string(),
-  }).passthrough().optional(),
+  action: CrmActionSchema.optional(),
+  actions: z.array(CrmActionSchema).max(6).optional(),
 });
 
 export async function GET() {
@@ -86,26 +89,37 @@ REGLAS:
 ${dataSummary}
 
 ACCIONES DISPONIBLES:
-Cuando el usuario te PIDA ejecutar una acción (crear, agregar, archivar), incluye un campo "action" en tu respuesta JSON con estos formatos:
+Cuando el usuario te PIDA ejecutar una o varias acciones (crear, guardar, agregar, actualizar, resolver, posponer, asignar, completar, archivar o abrir una pantalla), incluye "action" (si es 1) o "actions" (si son varias) en tu respuesta JSON con estos formatos exactos:
 
 • Crear contacto: {"type":"create_contact","name":"...","phone":"...","email":"...","company":"...","role":"...","tags":["..."]}
+• Archivar contacto: {"type":"archive_contact","name":"nombre del contacto"}
 • Crear tarea: {"type":"create_task","title":"...","priority":"alta|media|baja","dueDate":"YYYY-MM-DD","assignee":"..."}
-• Crear nota: {"type":"create_note","title":"...","content":"...","tags":["..."]}
+• Completar tarea: {"type":"complete_task","title":"parte del título"}
+• Crear nota: {"type":"create_note","title":"...","content":"...","tags":["..."],"pinned":false}
+• Crear recordatorio: {"type":"create_reminder","title":"...","description":"...","dateTime":"YYYY-MM-DDTHH:mm"}
 • Crear lead: {"type":"create_lead","name":"...","company":"...","value":"$X"}
 • Crear compañía: {"type":"create_company","name":"...","industry":"...","phone":"...","website":"...","city":"..."}
-• Archivar contacto: {"type":"archive_contact","name":"nombre del contacto"}
+• Crear etiqueta: {"type":"create_tag","name":"...","color":"#3b82f6","description":"..."}
+• Crear macro de 1 clic: {"type":"create_macro","shortcut":"/atajo","title":"...","body":"...","category":"General|Ventas|Soporte","channel":"both|whatsapp|email","setStatus":"open|pending|snoozed|resolved","setPriority":"low|normal|high|urgent","tags":["..."],"assignTeam":"Ventas|Soporte"}
+• Crear artículo en Centro de Ayuda: {"type":"create_help_article","title":"...","category":"...","language":"es|en","content":"...","published":true}
+• Actualizar conversación (estado/prioridad/asignar/etiquetas/posponer): {"type":"update_conversation","contactName":"...","status":"open|pending|snoozed|resolved","priority":"low|normal|high|urgent","assignee":"...","team":"...","tags":["..."],"snoozeMinutes":60}
+• Agregar nota interna privada a un chat: {"type":"add_internal_note","contactName":"...","text":"..."}
+• Crear regla de asignación automática: {"type":"create_routing_rule","name":"...","field":"canal|prioridad|etiqueta|fuente","condition":"es igual a|contiene","value":"...","method":"round_robin|least_loaded|specific","assignTo":"Equipo completo|nombre","team":"Ventas|Soporte"}
+• Actualizar política SLA: {"type":"update_sla_policy","priority":"low|normal|high|urgent","firstResponseMinutes":15,"resolutionMinutes":120,"enabled":true}
+• Ir a una pantalla del CRM: {"type":"navigate","route":"dashboard|inbox|omnichannel|macros|support-settings|help-center|routing|audit|labels|integrations|contacts|companies|pipeline|tasks|notes|reminders|calendar|analytics"}
 
 REGLAS DE ACCIONES:
-- Solo ejecuta acciones si el usuario EXPLÍCITAMENTE lo pide (crear, agregar, archivar, hacer, crea, agrega, hazme, ponme, añade, pon, haz).
-- Comandos de voz suelen ser cortos: "crea una tarea llamar a Carlos mañana" o "agregar tarea revisar propuesta" — interprétalos como acciones.
-- Si solo pregunta información, NO incluyas "action".
-- Confirma en el "text" lo que vas a crear con los datos que entendiste.
-- Si faltan datos importantes (ej: crear contacto sin nombre), pregunta antes de crear.
-- SIEMPRE que detectes intención de crear algo, incluye el campo "action" en tu JSON.
+- Solo ejecuta acciones si el usuario EXPLÍCITAMENTE lo pide (crear, guardar, agregar, anotar, cambiar, resolver, posponer, asignar, completar, archivar, abrir, llévame, ir a, muéstrame).
+- Comandos de voz suelen ser cortos: "crea una tarea llamar a Carlos mañana", "pon una nota interna en Pedro Lety que pida factura", "resuelve el chat de Carlos", "llévame a la bandeja" -> interprétalos como acciones.
+- Si el usuario pide varias cosas a la vez ("crea el contacto Ana y una tarea de llamarla"), usa el arreglo "actions": [...].
+- Si solo pregunta información, NO incluyas "action" ni "actions".
+- Confirma en "text" de forma breve lo que vas a guardar o revisar.
+- Si faltan datos obligatorios (ej: contacto sin nombre, macro sin mensaje), pregunta antes de ejecutar.
 
 FORMATO DE RESPUESTA:
 - Sin acción: {"text": "tu respuesta aquí"}
-- Con acción: {"text": "Voy a crear...", "action": {"type": "create_contact", "name": "...", ...}}
+- Con 1 acción: {"text": "Listo...", "action": {"type": "...", ...}}
+- Con varias acciones: {"text": "Listo...", "actions": [{"type": "...", ...}, {"type": "...", ...}]}
 Usa **negritas** y bullet points (•). No agregues nada fuera del JSON.`;
 
   const messages: ChatMessage[] = [
@@ -158,7 +172,11 @@ Usa **negritas** y bullet points (•). No agregues nada fuera del JSON.`;
       );
     }
 
-    return Response.json({ text: result.data.text, action: result.data.action ?? null });
+    return Response.json({
+      text: result.data.text,
+      action: result.data.action ?? null,
+      actions: result.data.actions ?? null,
+    });
   } catch (err) {
     console.error("[agent/chat] unhandled error:", err);
     return apiError(
@@ -255,7 +273,72 @@ function buildDataSummary(ctx: Record<string, unknown>): string {
       if (c.lastMessage) line += ` | Último mensaje: ${String(c.lastMessage).slice(0, 80)}`;
       if (c.channel) line += ` | Canal: ${c.channel}`;
       if (c.status) line += ` | Estado: ${c.status}`;
+      if (c.priority) line += ` | Prioridad: ${c.priority}`;
+      if (c.assignee) line += ` | Agente: ${c.assignee}`;
+      if (c.team) line += ` | Equipo: ${c.team}`;
+      if (typeof c.unread === "number" && c.unread > 0) line += ` | Sin leer: ${c.unread}`;
+      if (Array.isArray(c.tags) && c.tags.length > 0) line += ` | Etiquetas: ${c.tags.join(", ")}`;
+      if (c.csat && typeof c.csat === "object") {
+        const csat = c.csat as Record<string, unknown>;
+        line += ` | CSAT: ${csat.rating}/5`;
+      }
       sections.push(line);
+    }
+  }
+
+  // Macros de 1 clic
+  const macros = Array.isArray(ctx.macros) ? ctx.macros : [];
+  if (macros.length > 0) {
+    sections.push(`\nMACROS & RESPUESTAS RÁPIDAS (${macros.length}):`);
+    for (const m of macros.slice(0, 20)) {
+      const mac = m as Record<string, unknown>;
+      sections.push(`• ${mac.shortcut || "/"} - ${mac.title || "Macro"} | Categoría: ${mac.category || "General"} | Usos: ${mac.usageCount || 0}`);
+    }
+  }
+
+  // Políticas SLA
+  const slaPolicies = Array.isArray(ctx.slaPolicies) ? ctx.slaPolicies : [];
+  if (slaPolicies.length > 0) {
+    sections.push(`\nPOLÍTICAS SLA (${slaPolicies.length}):`);
+    for (const p of slaPolicies.slice(0, 10)) {
+      const pol = p as Record<string, unknown>;
+      sections.push(`• ${pol.name || pol.priority}: 1ra resp ${pol.firstResponseMinutes} min | Resolución ${pol.resolutionMinutes} min | ${pol.enabled ? "ACTIVA" : "INACTIVA"}`);
+    }
+  }
+
+  // Artículos del Centro de Ayuda
+  const helpArticles = Array.isArray(ctx.helpArticles) ? ctx.helpArticles : [];
+  if (helpArticles.length > 0) {
+    sections.push(`\nCENTRO DE AYUDA (${helpArticles.length}):`);
+    for (const a of helpArticles.slice(0, 15)) {
+      const art = a as Record<string, unknown>;
+      sections.push(`• ${art.title} [${art.language || "es"}] (${art.category || "General"}) | ${art.published ? "Publicado" : "Borrador"} | ${art.views || 0} vistas, ${art.helpfulYes || 0} útiles`);
+    }
+  }
+
+  // Reglas de asignación (Lead Routing)
+  const routingRules = Array.isArray(ctx.routingRules) ? ctx.routingRules : [];
+  if (routingRules.length > 0) {
+    sections.push(`\nREGLAS DE ASIGNACIÓN / LEAD ROUTING (${routingRules.length}):`);
+    for (const r of routingRules.slice(0, 15)) {
+      const rule = r as Record<string, unknown>;
+      sections.push(`• ${rule.name} | Si ${rule.field} ${rule.condition} ${rule.value} -> ${rule.method} (${rule.assignTo}) | ${rule.active ? "ON" : "OFF"} | ${rule.assigned || 0} asignados`);
+    }
+  }
+
+  // Etiquetas del CRM
+  const crmTags = Array.isArray(ctx.crmTags) ? ctx.crmTags : [];
+  if (crmTags.length > 0) {
+    sections.push(`\nETIQUETAS DISPONIBLES (${crmTags.length}): ${crmTags.map((t) => (t as Record<string, unknown>).name).filter(Boolean).join(", ")}`);
+  }
+
+  // Auditoría reciente
+  const auditLogs = Array.isArray(ctx.auditLogs) ? ctx.auditLogs : [];
+  if (auditLogs.length > 0) {
+    sections.push(`\nAUDITORÍA RECIENTE (${auditLogs.length} eventos):`);
+    for (const l of auditLogs.slice(0, 12)) {
+      const log = l as Record<string, unknown>;
+      sections.push(`• [${log.time || ""}] ${log.action || ""} - ${log.detail || ""} (${log.user || ""})`);
     }
   }
 

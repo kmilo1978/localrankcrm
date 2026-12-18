@@ -456,3 +456,170 @@ export const crmNote = pgTable(
     index("crm_note_org_idx").on(t.organizationId),
   ]
 );
+
+/* ============================================================
+ * Support Desk (funciones estilo Libredesk sin duplicar tablas previas)
+ * ============================================================ */
+
+export const supportMacro = pgTable(
+  "support_macro",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    shortcut: text("shortcut").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    category: text("category").notNull().default("General"),
+    channel: text("channel", { enum: ["whatsapp", "email", "both"] })
+      .notNull()
+      .default("both"),
+    actions: jsonb("actions").notNull().default({}),
+    usageCount: integer("usage_count").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("support_macro_org_shortcut_uq").on(t.organizationId, t.shortcut)]
+);
+
+export const supportSlaPolicy = pgTable(
+  "support_sla_policy",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    priority: text("priority", { enum: ["low", "normal", "high", "urgent"] }).notNull(),
+    firstResponseMinutes: integer("first_response_minutes").notNull().default(120),
+    resolutionMinutes: integer("resolution_minutes").notNull().default(1440),
+    businessHoursOnly: boolean("business_hours_only").notNull().default(true),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("support_sla_org_priority_uq").on(t.organizationId, t.priority)]
+);
+
+export const supportConversationMeta = pgTable(
+  "support_conversation_meta",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["open", "pending", "snoozed", "resolved"] })
+      .notNull()
+      .default("open"),
+    priority: text("priority", { enum: ["low", "normal", "high", "urgent"] })
+      .notNull()
+      .default("normal"),
+    assigneeUserId: text("assignee_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    team: text("team"),
+    tags: jsonb("tags").notNull().default([]),
+    snoozedUntil: timestamp("snoozed_until"),
+    firstResponseAt: timestamp("first_response_at"),
+    resolvedAt: timestamp("resolved_at"),
+    customAttributes: jsonb("custom_attributes").notNull().default({}),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("support_conv_meta_uq").on(t.conversationId),
+    index("support_conv_meta_org_status_idx").on(t.organizationId, t.status),
+  ]
+);
+
+export const supportInternalNote = pgTable(
+  "support_internal_note",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    authorUserId: text("author_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("support_internal_note_conv_idx").on(t.organizationId, t.conversationId)]
+);
+
+export const supportCsatResponse = pgTable(
+  "support_csat_response",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    rating: integer("rating").notNull(),
+    comment: text("comment"),
+    submittedAt: timestamp("submitted_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("support_csat_conv_uq").on(t.conversationId),
+    index("support_csat_org_idx").on(t.organizationId, t.submittedAt),
+  ]
+);
+
+export const supportHelpArticle = pgTable(
+  "support_help_article",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    category: text("category").notNull().default("General"),
+    content: text("content").notNull(),
+    language: text("language", { enum: ["es", "en"] }).notNull().default("es"),
+    published: boolean("published").notNull().default(false),
+    views: integer("views").notNull().default(0),
+    helpfulYes: integer("helpful_yes").notNull().default(0),
+    helpfulNo: integer("helpful_no").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("support_help_org_slug_lang_uq").on(
+      t.organizationId,
+      t.slug,
+      t.language
+    ),
+  ]
+);
+
+export const supportAuditLog = pgTable(
+  "support_audit_log",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    type: text("type", { enum: ["change", "workflow", "login", "error", "support"] })
+      .notNull()
+      .default("support"),
+    actor: text("actor").notNull(),
+    action: text("action").notNull(),
+    detail: text("detail").notNull().default(""),
+    target: text("target").notNull().default("Soporte"),
+    status: text("status", { enum: ["success", "error", "info"] })
+      .notNull()
+      .default("info"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("support_audit_org_idx").on(t.organizationId, t.createdAt)]
+);

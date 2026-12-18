@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Check, ExternalLink, Key, Link2, Plus, Shield, Zap } from "lucide-react";
 import { loadFromStorage, saveToStorage } from "@/lib/local-storage";
+import { LetyIntegrationCard } from "@/components/settings/lety-integration-card";
 
 type IntegrationConfig = { id: string; platform: string; apiKey: string; connected: boolean; connectedAt: string };
 
@@ -103,6 +104,9 @@ export default function IntegrationsPage() {
         <h3 className="text-lg font-semibold flex items-center gap-2"><Link2 className="h-5 w-5 text-brand" />Integraciones & Conectores</h3>
         <p className="mt-1 text-sm text-muted-foreground">Conecta LocalRank CRM con plataformas de orquestación para automatizar cientos de herramientas con una sola clave.</p>
       </div>
+
+      {/* Lety.ai real integration */}
+      <LetyIntegrationCard />
 
       {/* Recommendation banner */}
       <div className="rounded-lg border border-violet-200 bg-violet-50 p-4">

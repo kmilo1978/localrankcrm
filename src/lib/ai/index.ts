@@ -417,21 +417,23 @@ async function callResolvedProvider(
     let res = await fetch(provider.endpoint, {
       method: "POST",
       headers,
-      body: JSON.stringify({ model: provider.model, messages }),
+      body: JSON.stringify({ model: provider.model, messages, max_tokens: 900 }),
       signal: controller.signal,
     });
-    // Si OpenRouter o NVIDIA responden 404 porque el modelo fue retirado, reintentar con modelos estables
-    if (res.status === 404 && (provider.providerId === "openrouter" || provider.providerId === "nvidia")) {
+    // Si OpenRouter o NVIDIA responden 404 (modelo retirado) o 402 (sin créditos en modelo pago), reintentar con modelos disponibles/gratis
+    if ((res.status === 404 || res.status === 402) && (provider.providerId === "openrouter" || provider.providerId === "nvidia")) {
       const fallbacks =
         provider.providerId === "nvidia"
           ? ["nvidia/nemotron-3.5-lightning-30b-a3b", "google/gemma-3-12b-it"]
-          : ["openai/gpt-4o-mini", "openrouter/auto"];
+          : res.status === 402
+          ? ["openrouter/free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free"]
+          : ["openai/gpt-4o-mini", "openrouter/free"];
       for (const fallbackModel of fallbacks) {
         if (provider.model === fallbackModel) continue;
         res = await fetch(provider.endpoint, {
           method: "POST",
           headers,
-          body: JSON.stringify({ model: fallbackModel, messages }),
+          body: JSON.stringify({ model: fallbackModel, messages, max_tokens: 900 }),
           signal: controller.signal,
         });
         if (res.ok) break;

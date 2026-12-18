@@ -34,7 +34,7 @@ export function UpdateBanner() {
   return (
     <>
       {/* Banner */}
-      <div className="fixed top-3 left-16 md:left-[260px] z-[60] max-w-sm animate-in slide-in-from-top">
+      <div className="fixed top-3 right-3 z-[60] max-w-[calc(100vw-4.5rem)] sm:max-w-sm animate-in slide-in-from-top">
         <div className="rounded-lg border bg-white shadow-lg overflow-hidden">
           <div className="flex items-center gap-3 px-4 py-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10 shrink-0">

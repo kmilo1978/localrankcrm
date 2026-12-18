@@ -20,7 +20,7 @@ export default function LabelsPage() {
   function handleAdd() {
     if (!form.name.trim()) return;
     const color = customColor.match(/^#[0-9a-fA-F]{6}$/) ? customColor : form.color;
-    createTag(form.name, color, form.description, ["contactos", "notas", "tareas"]);
+    createTag(form.name, color, form.description, ["contactos", "conversaciones", "notas", "tareas"]);
     setForm({ name: "", color: PRESET_COLORS[0]!, description: "" });
     setCustomColor("");
     setShowForm(false);
@@ -154,7 +154,7 @@ export default function LabelsPage() {
               <div>
                 <label className="mb-1.5 block text-sm font-medium">Disponible en módulos</label>
                 <div className="flex flex-wrap gap-2">
-                  {["contactos", "notas", "tareas", "oportunidades"].map(mod => (
+                  {["contactos", "conversaciones", "notas", "tareas", "oportunidades"].map(mod => (
                     <label key={mod} className="flex items-center gap-1.5 cursor-pointer">
                       <input type="checkbox" checked={editing.modules.includes(mod)} onChange={e => { setEditing({...editing, modules: e.target.checked ? [...editing.modules, mod] : editing.modules.filter(m => m !== mod)}); }} className="accent-brand rounded" />
                       <span className="text-xs capitalize">{mod}</span>

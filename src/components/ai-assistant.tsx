@@ -1,23 +1,29 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Bot, Mic, MicOff, Minimize2, Send, Sparkles, X } from "lucide-react";
-import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
+import { usePathname, useRouter } from "next/navigation";
+import { Bot, ExternalLink, Mic, MicOff, Minimize2, Send, Sparkles, X } from "lucide-react";
+import { loadFromStorage } from "@/lib/local-storage";
+import { loadTags } from "@/lib/tags";
 import { getActiveClientAiConfig } from "@/lib/ai-client";
+import { executeAgentAction } from "@/lib/ai-agent-actions";
+import { loadAuditLogs, loadHelpArticles, loadMacros, loadRoutingRules, loadSlaPolicies } from "@/lib/support-store";
+
+type ActionLink = { href: string; label: string };
 
 type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: string;
-  action?: string;
+  links?: ActionLink[];
 };
 
 const SUGGESTIONS = [
-  "¿Cuántos contactos tengo?",
-  "Crea un contacto: Juan Pérez, 3001234567",
-  "¿Cómo va el pipeline?",
-  "Crea una tarea: Llamar a cliente mañana",
+  "¿Qué chats tengo pendientes y cómo va el SLA?",
+  "Crea una tarea: llamar a Carlos mañana",
+  "Agrega una nota interna en Pedro Lety",
+  "Llévame a Macros",
 ];
 
 /** Strip heavy base64 images/blobs and trim lists so Vercel never hits 413 Payload Too Large. */
@@ -52,7 +58,13 @@ function getCrmContext(): Record<string, unknown> {
     contacts: trimItems(loadFromStorage("contacts", []), 150),
     pipelineStages: trimItems(loadFromStorage("pipeline_stages", []), 20),
     pipelineLeads: trimItems(loadFromStorage("pipeline_leads", []), 100),
-    inboxConversations: trimItems(loadFromStorage("inbox_conversations", []), 20),
+    inboxConversations: trimItems(loadFromStorage("inbox_conversations", []), 30),
+    macros: trimItems(loadMacros(), 20),
+    slaPolicies: trimItems(loadSlaPolicies(), 10),
+    helpArticles: trimItems(loadHelpArticles(), 20),
+    routingRules: trimItems(loadRoutingRules(), 15),
+    crmTags: trimItems(loadTags(), 30),
+    auditLogs: trimItems(loadAuditLogs(), 15),
     calendarAppointments: trimItems(loadFromStorage("calendar_appointments", []), 15),
     focusTasks: trimItems(loadFromStorage("focus_tasks", []), 15),
     checklists: trimItems(loadFromStorage("checklists_v2", []), 15),
@@ -77,127 +89,16 @@ function getCrmContext(): Record<string, unknown> {
   };
 }
 
-/** Execute an action returned by the AI agent */
-function executeAction(action: Record<string, unknown>): string {
-  const type = action.type as string;
-
-  switch (type) {
-    case "create_contact": {
-      const contacts = loadFromStorage<Record<string, unknown>[]>("contacts", []);
-      const newContact = {
-        id: generateId(),
-        name: action.name || "",
-        phone: action.phone || "",
-        email: action.email || "",
-        company: action.company || "",
-        role: action.role || "",
-        image: "",
-        archived: false,
-        tags: Array.isArray(action.tags) ? action.tags : [],
-        createdAt: new Date().toISOString().split("T")[0],
-        customFields: [],
-        notes: [],
-        reminders: [],
-      };
-      saveToStorage("contacts", [newContact, ...contacts]);
-      window.dispatchEvent(new StorageEvent("storage", { key: "localrank_ws_" + (localStorage.getItem("localrank_active_workspace") || "default") + "_contacts" }));
-      return `✅ Contacto "${newContact.name}" creado exitosamente.`;
-    }
-
-    case "create_task": {
-      const tasks = loadFromStorage<Record<string, unknown>[]>("tasks", []);
-      const newTask = {
-        id: generateId(),
-        title: action.title || "",
-        done: false,
-        priority: action.priority || "media",
-        dueDate: action.dueDate || "",
-        assignee: action.assignee || "",
-        tags: Array.isArray(action.tags) ? action.tags : [],
-        createdAt: new Date().toISOString().split("T")[0],
-      };
-      saveToStorage("tasks", [newTask, ...tasks]);
-      // Dispatch storage event so the Tasks page re-renders if open
-      window.dispatchEvent(new StorageEvent("storage", { key: "localrank_ws_" + (localStorage.getItem("localrank_active_workspace") || "default") + "_tasks" }));
-      return `✅ Tarea "${newTask.title}" creada.`;
-    }
-
-    case "create_note": {
-      const notes = loadFromStorage<Record<string, unknown>[]>("notes", []);
-      const newNote = {
-        id: generateId(),
-        title: action.title || "Nota sin título",
-        content: action.content || "",
-        pinned: false,
-        tags: Array.isArray(action.tags) ? action.tags : [],
-        image: "",
-        createdAt: new Date().toISOString().split("T")[0],
-      };
-      saveToStorage("notes", [newNote, ...notes]);
-      window.dispatchEvent(new StorageEvent("storage", { key: "localrank_ws_" + (localStorage.getItem("localrank_active_workspace") || "default") + "_notes" }));
-      return `✅ Nota "${newNote.title}" creada.`;
-    }
-
-    case "create_lead": {
-      const leads = loadFromStorage<Record<string, unknown>[]>("pipeline_leads", []);
-      const stages = loadFromStorage<Record<string, unknown>[]>("pipeline_stages", []);
-      const stageId = (action.stageId as string) || stages[0]?.id as string || "s1";
-      const newLead = {
-        id: generateId(),
-        name: action.name || "",
-        company: action.company || "",
-        value: action.value || "$0",
-        stageId,
-      };
-      saveToStorage("pipeline_leads", [newLead, ...leads]);
-      return `✅ Lead "${newLead.name}" agregado al pipeline.`;
-    }
-
-    case "create_company": {
-      const companies = loadFromStorage<Record<string, unknown>[]>("companies", []);
-      const newCompany = {
-        id: generateId(),
-        name: action.name || "",
-        industry: action.industry || "",
-        phone: action.phone || "",
-        website: action.website || "",
-        city: action.city || "",
-        country: action.country || "",
-        employees: action.employees || "",
-        notes: [],
-        customFields: [],
-        createdAt: new Date().toISOString().split("T")[0],
-      };
-      saveToStorage("companies", [newCompany, ...companies]);
-      return `✅ Compañía "${newCompany.name}" creada.`;
-    }
-
-    case "archive_contact": {
-      const contacts = loadFromStorage<Record<string, unknown>[]>("contacts", []);
-      const name = (action.name as string || "").toLowerCase();
-      const updated = contacts.map(c =>
-        (c.name as string || "").toLowerCase().includes(name) ? { ...c, archived: true } : c
-      );
-      const found = updated.some((c, i) => c.archived !== contacts[i]?.archived);
-      if (found) {
-        saveToStorage("contacts", updated);
-        return `✅ Contacto archivado.`;
-      }
-      return `No encontré un contacto con ese nombre para archivar.`;
-    }
-
-    default:
-      return "";
-  }
-}
-
 export function AiAssistant() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const isPreview = pathname.startsWith("/preview");
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
       role: "assistant",
-      content: "¡Hola! 👋 Soy tu asistente IA. Pregúntame sobre tus datos o pídeme crear contactos, tareas, notas y más. También puedes usar el micrófono 🎙️",
+      content: "Hola. Soy tu asistente IA del CRM. Puedo revisar toda tu información (chats, SLA, CSAT, Centro de Ayuda, macros, contactos, tareas) y guardar cambios o llevarte a cualquier pantalla por texto o voz.",
       timestamp: new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
@@ -304,7 +205,7 @@ export function AiAssistant() {
       });
 
       let reply: string;
-      let actionNote = "";
+      const actionLinks: ActionLink[] = [];
 
       if (!res.ok) {
         const rawText = await res.text().catch(() => "");
@@ -316,15 +217,35 @@ export function AiAssistant() {
           // non-JSON response (e.g. Vercel 413/500/504)
         }
         reply = res.status === 503
-          ? "⚠️ El asistente IA no está configurado. Agrega tu clave en Ajustes → IA / APIs o en las variables de entorno."
+          ? "El asistente IA no está configurado. Agrega tu clave en Ajustes > IA / APIs o en las variables de entorno."
           : errMsg ?? `Error ${res.status}: ${rawText ? rawText.slice(0, 140) : "No se pudo completar la consulta."}`;
       } else {
         const data = await res.json();
         reply = data.text;
-        // Execute action if the AI returned one
-        if (data.action && typeof data.action === "object") {
-          actionNote = executeAction(data.action as Record<string, unknown>);
-          if (actionNote) reply = `${reply}\n\n${actionNote}`;
+        const incomingActions: Record<string, unknown>[] = [];
+        if (Array.isArray(data.actions)) {
+          for (const a of data.actions) {
+            if (a && typeof a === "object") incomingActions.push(a as Record<string, unknown>);
+          }
+        } else if (data.action && typeof data.action === "object") {
+          incomingActions.push(data.action as Record<string, unknown>);
+        }
+
+        const notes: string[] = [];
+        for (const act of incomingActions) {
+          const resAction = executeAgentAction(act, isPreview);
+          if (resAction.message) notes.push(`• ${resAction.message}`);
+          if (resAction.navigateTo && resAction.navigateLabel) {
+            if (!actionLinks.some((l) => l.href === resAction.navigateTo)) {
+              actionLinks.push({ href: resAction.navigateTo, label: resAction.navigateLabel });
+            }
+            if (act.type === "navigate") {
+              router.push(resAction.navigateTo);
+            }
+          }
+        }
+        if (notes.length > 0) {
+          reply = `${reply}\n\n${notes.join("\n")}`;
         }
       }
 
@@ -333,6 +254,7 @@ export function AiAssistant() {
         role: "assistant",
         content: reply,
         timestamp: new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }),
+        links: actionLinks.length > 0 ? actionLinks : undefined,
       };
       setMessages((prev) => [...prev, aiMsg]);
     } catch {
@@ -367,8 +289,8 @@ export function AiAssistant() {
           </div>
         </div>
         <div className="flex gap-1">
-          <button onClick={() => setOpen(false)} className="rounded p-1 text-white/70 hover:text-white hover:bg-white/10"><Minimize2 className="h-4 w-4" /></button>
-          <button onClick={() => setOpen(false)} className="rounded p-1 text-white/70 hover:text-white hover:bg-white/10"><X className="h-4 w-4" /></button>
+          <button onClick={() => setOpen(false)} aria-label="Minimizar asistente" className="rounded p-1 text-white/70 hover:text-white hover:bg-white/10"><Minimize2 className="h-4 w-4" /></button>
+          <button onClick={() => setOpen(false)} aria-label="Cerrar asistente" className="rounded p-1 text-white/70 hover:text-white hover:bg-white/10"><X className="h-4 w-4" /></button>
         </div>
       </div>
 
@@ -380,6 +302,19 @@ export function AiAssistant() {
               <p className="whitespace-pre-wrap leading-relaxed text-xs">
                 {msg.content.split("**").map((part, i) => i % 2 === 1 ? <strong key={i}>{part}</strong> : part)}
               </p>
+              {msg.links && msg.links.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {msg.links.map((lnk) => (
+                    <button
+                      key={lnk.href}
+                      onClick={() => router.push(lnk.href)}
+                      className="inline-flex items-center gap-1 rounded bg-white border px-2 py-1 text-[10px] font-medium text-brand hover:bg-brand/5"
+                    >
+                      <ExternalLink className="h-3 w-3" />{lnk.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className={`mt-1 text-[9px] ${msg.role === "user" ? "text-white/60" : "text-muted-foreground"}`}>{msg.timestamp}</p>
             </div>
           </div>

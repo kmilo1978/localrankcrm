@@ -25,6 +25,7 @@ import {
   FolderOpen,
   GitBranch,
   Heart,
+  HelpCircle,
   History,
   Kanban,
   LayoutDashboard,
@@ -40,6 +41,7 @@ import {
   Send,
   Settings,
   Settings2,
+  ShieldCheck,
   Star,
   StickyNote,
   Tag,
@@ -89,11 +91,12 @@ const NAV_CATEGORIES: NavCategory[] = [
     { href: "/subscriptions", label: "Suscripciones", icon: CreditCard },
   ]},
   { label: "Conversaciones", items: [
-    { href: "/inbox", label: "Conversaciones", icon: MessageSquare, badge: true },
-    { href: "/omnichannel", label: "Omnicanal", icon: Activity },
-    { href: "/meeting-reminders", label: "Meeting Reminders", icon: Bell },
+    { href: "/inbox", label: "Bandeja Unificada", icon: MessageSquare, badge: true },
+    { href: "/settings/quick-replies", label: "Macros & Resp.", icon: Zap },
     { href: "/templates", label: "Plantillas", icon: Send },
-    { href: "/settings/quick-replies", label: "Resp. Rápidas", icon: Send },
+    { href: "/support-settings", label: "SLA & CSAT", icon: ShieldCheck },
+    { href: "/help-center", label: "Centro de Ayuda", icon: HelpCircle },
+    { href: "/meeting-reminders", label: "Meeting Reminders", icon: Bell },
     { href: "/scheduler", label: "Scheduler", icon: Clock },
   ]},
   { label: "Automatización & IA", items: [
@@ -218,7 +221,7 @@ export function AppNav({
         mobileOpen ? "translate-x-0" : "-translate-x-full"
       )}>
         {/* Mobile close button */}
-        <button onClick={() => setMobileOpen(false)} className="absolute right-2 top-2 rounded p-1 text-white/60 hover:text-white md:hidden"><X className="h-5 w-5" /></button>
+        <button onClick={() => setMobileOpen(false)} aria-label="Cerrar menú" className="absolute right-2 top-2 rounded p-1 text-white/60 hover:text-white md:hidden"><X className="h-5 w-5" /></button>
       {/* Brand white-label + theme toggle */}
       <div className="mb-6 flex items-center gap-2.5 px-3">
         <img src="/icon.svg" alt={branding.name} className="h-[32px] w-[32px] shrink-0" />
