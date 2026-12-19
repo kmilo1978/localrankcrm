@@ -2,6 +2,7 @@
 
 import { Calendar, Download, Globe, Mail, MapPin, MessageCircle, Phone, X } from "lucide-react";
 import { normalizePhoneDigits, type DigitalCard } from "@/lib/networking-store";
+import { SocialIconRow } from "@/components/social-icon-row";
 
 function initialsOf(name: string): string {
   return (
@@ -243,22 +244,29 @@ export function DigitalCardPreviewModal({
                       {list.map((lnk) => {
                         const isOutline = card.buttonStyle === "outline" && !lnk.highlighted;
                         const isGlass = card.buttonStyle === "glass" && !lnk.highlighted;
+                        const isHard = card.buttonStyle === "hard-shadow";
                         return (
                           <div
                             key={lnk.id}
                             className={`flex items-center justify-center px-3 py-2.5 text-center text-xs font-semibold ${shapeClass} ${
-                              isOutline
-                                ? "border-2 bg-transparent"
-                                : isGlass
-                                  ? "border border-slate-300/70 bg-slate-100/80 text-slate-900"
-                                  : "text-white shadow-sm"
+                              isHard
+                                ? "border-2 border-slate-900 bg-amber-50/90 text-slate-900 shadow-[3px_3px_0px_#0f172a]"
+                                : isOutline
+                                  ? "border-2 bg-transparent"
+                                  : isGlass
+                                    ? "border border-slate-300/70 bg-slate-100/80 text-slate-900"
+                                    : "text-white shadow-sm"
                             }`}
                             style={
-                              isOutline
-                                ? { borderColor: accent, color: accent }
-                                : isGlass
-                                  ? undefined
-                                  : { backgroundColor: accent }
+                              isHard
+                                ? lnk.highlighted
+                                  ? { backgroundColor: accent, color: "#ffffff" }
+                                  : undefined
+                                : isOutline
+                                  ? { borderColor: accent, color: accent }
+                                  : isGlass
+                                    ? undefined
+                                    : { backgroundColor: accent }
                             }
                           >
                             {lnk.highlighted ? `★ ${lnk.title}` : lnk.title}
@@ -313,19 +321,8 @@ export function DigitalCardPreviewModal({
                 </div>
               )}
 
-              {/* Socials */}
-              {socials.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-1.5">
-                  {socials.map((s) => (
-                    <span
-                      key={s.key}
-                      className="rounded-full border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-700"
-                    >
-                      {s.label}
-                    </span>
-                  ))}
-                </div>
-              )}
+              {/* Social icons */}
+              <SocialIconRow socialLinks={card.socialLinks} email={card.email} accent={accent} interactive={false} />
             </div>
           </div>
         </div>

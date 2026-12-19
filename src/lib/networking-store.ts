@@ -1,7 +1,7 @@
 import { generateId, loadFromStorage, saveToStorage } from "@/lib/local-storage";
 
 export type CardTemplate = "claro" | "oscuro" | "marca" | "gradiente";
-export type CardButtonStyle = "solid" | "outline" | "glass";
+export type CardButtonStyle = "solid" | "outline" | "glass" | "hard-shadow";
 export type CardButtonShape = "square" | "rounded" | "pill";
 export type CardFontStyle = "modern" | "classic" | "mono";
 

@@ -25,6 +25,7 @@ import {
 } from "@/lib/networking-store";
 import { QrCodeView } from "@/components/qr-code-view";
 import { PhoneCodeInput } from "@/components/phone-code-input";
+import { SocialIconRow } from "@/components/social-icon-row";
 
 function initialsOf(name: string): string {
   return name
@@ -455,6 +456,7 @@ export default function PublicDigitalCardPage() {
                     const href = lnk.url.startsWith("http") ? lnk.url : `https://${lnk.url}`;
                     const isOutline = card.buttonStyle === "outline" && !lnk.highlighted;
                     const isGlass = card.buttonStyle === "glass" && !lnk.highlighted;
+                    const isHard = card.buttonStyle === "hard-shadow";
                     return (
                       <a
                         key={lnk.id}
@@ -462,18 +464,24 @@ export default function PublicDigitalCardPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         className={`flex min-h-[46px] w-full items-center justify-center px-4 py-2.5 text-center text-sm font-semibold transition-transform hover:scale-[1.01] ${shapeClass} ${
-                          isOutline
-                            ? "border-2 bg-transparent text-slate-900"
-                            : isGlass
-                              ? "border border-slate-300/70 bg-slate-100/80 text-slate-900 backdrop-blur-sm"
-                              : "text-white shadow-sm"
+                          isHard
+                            ? "border-2 border-slate-900 bg-amber-50/90 text-slate-900 shadow-[3px_3px_0px_#0f172a]"
+                            : isOutline
+                              ? "border-2 bg-transparent text-slate-900"
+                              : isGlass
+                                ? "border border-slate-300/70 bg-slate-100/80 text-slate-900 backdrop-blur-sm"
+                                : "text-white shadow-sm"
                         }`}
                         style={
-                          isOutline
-                            ? { borderColor: accent, color: accent }
-                            : isGlass
-                              ? undefined
-                              : { backgroundColor: accent }
+                          isHard
+                            ? lnk.highlighted
+                              ? { backgroundColor: accent, color: "#ffffff" }
+                              : undefined
+                            : isOutline
+                              ? { borderColor: accent, color: accent }
+                              : isGlass
+                                ? undefined
+                                : { backgroundColor: accent }
                         }
                       >
                         {lnk.highlighted ? `★ ${lnk.title}` : lnk.title}
@@ -518,22 +526,8 @@ export default function PublicDigitalCardPage() {
             </div>
           )}
 
-          {/* Social links */}
-          {socials.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-2">
-              {socials.map((s) => (
-                <a
-                  key={s.key}
-                  href={s.url!.startsWith("http") ? s.url! : `https://${s.url!}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  {s.label}
-                </a>
-              ))}
-            </div>
-          )}
+          {/* Social icons */}
+          <SocialIconRow socialLinks={card.socialLinks} email={card.email} accent={accent} interactive />
 
           {/* Lead capture */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">

@@ -1227,12 +1227,13 @@ export default function NetworkingPage() {
                           value={selectedCard.buttonStyle || "solid"}
                           onChange={(e) =>
                             patchCard(selectedCard.id, {
-                              buttonStyle: e.target.value as "solid" | "outline" | "glass",
+                              buttonStyle: e.target.value as "solid" | "outline" | "glass" | "hard-shadow",
                             })
                           }
                           className="w-full rounded-md border bg-background px-3 py-2 text-xs"
                         >
                           <option value="solid">Sólido (color lleno)</option>
+                          <option value="hard-shadow">Sombra dura (estilo Linktree)</option>
                           <option value="outline">Contorno (borde)</option>
                           <option value="glass">Cristal (suave)</option>
                         </select>
