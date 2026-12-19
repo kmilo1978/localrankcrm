@@ -72,6 +72,7 @@ function applyRemotePayload(payload: Record<string, unknown>): void {
 export function CloudSyncStatus() {
   const [state, setState] = useState<SyncState>("idle");
   const [label, setLabel] = useState("Nube: Conectando...");
+  const [hasRemoteUpdate, setHasRemoteUpdate] = useState(false);
   const applyingRemoteRef = useRef(false);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,9 +114,13 @@ export function CloudSyncStatus() {
           applyingRemoteRef.current = false;
           setState("synced");
           setLabel("Nube: Sincronizado");
-          // Si llegó la primera copia completa desde otro dispositivo, recargar para hidratar todas las vistas
+          // Si llegó la primera copia completa desde otro dispositivo o el usuario forzó, recargar para hidratar todas las vistas
           if (!localTs || force) {
+            setHasRemoteUpdate(false);
             window.location.reload();
+          } else {
+            setHasRemoteUpdate(true);
+            setLabel("Nube: Cambios nuevos");
           }
           return true;
         }
@@ -182,8 +187,27 @@ export function CloudSyncStatus() {
     };
 
     window.addEventListener("localrank-storage", onLocalChange);
+
+    // Revisar cada 15s (solo metaOnly, ~120 bytes) y al volver a la pestaña
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible" && !applyingRemoteRef.current) {
+        void pullIfNewer(false);
+      }
+    };
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible" && !applyingRemoteRef.current) {
+        void pullIfNewer(false);
+      }
+    }, 15_000);
+
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("focus", onFocusOrVisible);
+
     return () => {
       window.removeEventListener("localrank-storage", onLocalChange);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("focus", onFocusOrVisible);
+      clearInterval(interval);
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
     };
   }, [pullIfNewer, pushToCloud]);
@@ -193,12 +217,25 @@ export function CloudSyncStatus() {
   return (
     <button
       type="button"
-      onClick={() => void pullIfNewer(true)}
-      className="flex w-full items-center gap-[10px] rounded-lg px-3 py-1.5 text-[11px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors"
-      title="Sincronizar ahora con Supabase (PC y móvil)"
+      onClick={() => {
+        if (hasRemoteUpdate) {
+          setHasRemoteUpdate(false);
+          window.location.reload();
+          return;
+        }
+        void pullIfNewer(true);
+      }}
+      className={`flex w-full items-center gap-[10px] rounded-lg px-3 py-1.5 text-[11px] font-medium transition-colors ${
+        hasRemoteUpdate
+          ? "bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+          : "text-white/80 hover:bg-white/10 hover:text-white"
+      }`}
+      title={hasRemoteUpdate ? "Hay cambios nuevos de otro dispositivo. Clic para recargar." : "Sincronizar ahora con Supabase (PC y móvil)"}
     >
       <Icon className={`h-[14px] w-[14px] shrink-0 ${state === "syncing" ? "animate-spin" : state === "synced" ? "text-emerald-300" : "text-amber-300"}`} strokeWidth={1.7} />
-      <span className="flex-1 text-left truncate">{label}</span>
+      <span className="flex-1 text-left truncate">
+        {hasRemoteUpdate ? "Nube: Ver cambios nuevos" : label}
+      </span>
     </button>
   );
 }
