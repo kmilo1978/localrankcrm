@@ -58,6 +58,12 @@ export default function AiHubPage() {
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-5xl">
+        <div className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="font-semibold">Vista de demostración (datos de ejemplo)</p>
+          <p className="mt-1 text-xs">
+            Esta pantalla muestra métricas, borradores y clientes simulados. Para operar con tus datos reales, usa la <strong>burbuja flotante del Asistente IA</strong> (abajo a la derecha) o el <strong>Cotizador IA</strong>.
+          </p>
+        </div>
         <div className="mb-6">
           <h1 className="text-2xl font-bold flex items-center gap-2"><Brain className="h-6 w-6 text-brand" />IA & Automatización</h1>
           <p className="text-sm text-muted-foreground">Agente IA, resúmenes automáticos, borradores inteligentes y scoring predictivo.</p>

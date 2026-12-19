@@ -105,13 +105,11 @@ const NAV_CATEGORIES: NavCategory[] = [
     { href: "/scheduler", label: "Scheduler", icon: Clock },
   ]},
   { label: "Automatización & IA", items: [
-    { href: "/ai-hub", label: "IA & Automatización", icon: Bot },
     { href: "/automations", label: "Automatizaciones", icon: Zap },
     { href: "/sequences", label: "Secuencias", icon: GitBranch },
     { href: "/flows", label: "Flows", icon: GitBranch },
     { href: "/lead-routing", label: "Lead Routing", icon: GitBranch },
     { href: "/scoring", label: "Scoring", icon: Star },
-    { href: "/ai-builder", label: "Constructor IA", icon: Bot },
     { href: "/ai-quoter", label: "Cotizador IA", icon: FileText },
   ]},
   { label: "Operación", items: [
@@ -140,7 +138,7 @@ const NAV_CATEGORIES: NavCategory[] = [
 
 // Flat list for customization
 const ALL_NAV = NAV_CATEGORIES.flatMap(c => c.items);
-const DEFAULT_MAIN_HREFS = ["/dashboard", "/radar", "/lead-finder", "/cold-contacts", "/contacts", "/pipeline", "/inbox", "/tasks", "/ai-hub", "/analytics"];
+const DEFAULT_MAIN_HREFS = ["/dashboard", "/radar", "/lead-finder", "/cold-contacts", "/contacts", "/pipeline", "/inbox", "/tasks", "/ai-quoter", "/analytics"];
 
 export function AppNav({
   branding,

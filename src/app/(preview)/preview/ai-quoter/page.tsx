@@ -1,19 +1,24 @@
 "use client";
 import { useState, useEffect } from "react";
-import { ClipboardCopy, Download, FileText, Sparkles } from "lucide-react";
-import { generateId } from "@/lib/local-storage";
+import { ClipboardCopy, Download, FileText, FolderPlus, Printer, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { generateId, loadFromStorage, saveToStorage } from "@/lib/local-storage";
 import { crmAI, isAiConfigured, isAnyAiConfigured } from "@/lib/ai-client";
 import { exportToJSON } from "@/lib/email-tools";
 
 type QuoteSection = { id: string; title: string; content: string };
 
 export default function AiQuoterPage() {
+  const pathname = usePathname();
+  const proposalsHref = pathname.startsWith("/preview") ? "/preview/proposals" : "/proposals";
   const [clientName, setClientName] = useState("");
   const [projectDesc, setProjectDesc] = useState("");
   const [budget, setBudget] = useState("");
   const [timeline, setTimeline] = useState("");
   const [sections, setSections] = useState<QuoteSection[]>([]);
   const [generating, setGenerating] = useState(false);
+  const [savedProposalId, setSavedProposalId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [aiReady, setAiReady] = useState(false);
 
@@ -27,6 +32,7 @@ export default function AiQuoterPage() {
   async function generateQuote() {
     if (!clientName.trim() || !projectDesc.trim()) return;
     setGenerating(true);
+    setSavedProposalId(null);
 
     if (aiReady || isAiConfigured()) {
       const result = await crmAI(`Genera una propuesta comercial profesional para:
@@ -57,6 +63,48 @@ Estructura la propuesta con secciones claras: Resumen Ejecutivo, Alcance, Metodo
     setGenerating(false);
   }
 
+  function saveToProposals() {
+    if (sections.length === 0 || !clientName.trim()) return;
+    const id = savedProposalId || generateId();
+    const proposal = {
+      id,
+      title: `Propuesta — ${clientName.trim()}`,
+      client: clientName.trim(),
+      status: "draft" as const,
+      sections: sections.map((s) => ({
+        id: s.id,
+        title: s.title,
+        content: s.content,
+        media: [],
+      })),
+      total: budget.trim(),
+      createdAt: new Date().toISOString().split("T")[0]!,
+      logoUrl: "",
+      bannerUrl: "",
+      signatureUrl: "",
+      signatureName: "",
+      footerText: "",
+      sentVia: "",
+      utm: { source: "ai-quoter", medium: "crm", campaign: "" },
+      password: "",
+      locked: false,
+      views: 0,
+      lastViewedAt: "",
+      linkEnabled: true,
+    };
+    const existing = loadFromStorage<Array<typeof proposal>>("proposals", []);
+    const next = existing.some((p) => p.id === id)
+      ? existing.map((p) => (p.id === id ? proposal : p))
+      : [proposal, ...existing];
+    saveToStorage("proposals", next);
+    setSavedProposalId(id);
+    notify("Propuesta guardada en CRM → Propuestas");
+  }
+
+  function printPdf() {
+    window.print();
+  }
+
   function copyAll() {
     const text = `PROPUESTA COMERCIAL — ${clientName}\n${"=".repeat(40)}\n\n${sections.map(s => `## ${s.title}\n\n${s.content}`).join("\n\n---\n\n")}`;
     navigator.clipboard.writeText(text);
@@ -81,7 +129,7 @@ Estructura la propuesta con secciones claras: Resumen Ejecutivo, Alcance, Metodo
         </div>
 
         {/* Input form */}
-        <div className="rounded-lg border bg-white p-5 mb-6">
+        <div className="rounded-lg border bg-white p-5 mb-6 print:hidden">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div><label className="text-xs font-medium text-muted-foreground">Cliente *</label><input value={clientName} onChange={e => setClientName(e.target.value)} placeholder="TechCorp Solutions" className="w-full rounded-md border px-3 py-2 text-sm mt-1 focus:border-brand focus:outline-none" /></div>
             <div><label className="text-xs font-medium text-muted-foreground">Presupuesto</label><input value={budget} onChange={e => setBudget(e.target.value)} placeholder="$5,000 USD" className="w-full rounded-md border px-3 py-2 text-sm mt-1 focus:border-brand focus:outline-none" /></div>
@@ -100,11 +148,16 @@ Estructura la propuesta con secciones claras: Resumen Ejecutivo, Alcance, Metodo
         {/* Generated proposal */}
         {sections.length > 0 && (
           <>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="text-sm font-semibold">Propuesta para {clientName}</h3>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2 print:hidden">
+                <button onClick={saveToProposals} className="flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover"><FolderPlus className="h-3.5 w-3.5" />{savedProposalId ? "Actualizar en Propuestas" : "Guardar en Propuestas"}</button>
+                {savedProposalId && (
+                  <Link href={proposalsHref} className="flex items-center gap-1 rounded-md border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand/5">Ver en Propuestas →</Link>
+                )}
+                <button onClick={printPdf} className="flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-gray-50"><Printer className="h-3.5 w-3.5" />Imprimir / PDF</button>
                 <button onClick={copyAll} className="flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-gray-50"><ClipboardCopy className="h-3.5 w-3.5" />Copiar todo</button>
-                <button onClick={exportQuote} className="flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-gray-50"><Download className="h-3.5 w-3.5" />Exportar</button>
+                <button onClick={exportQuote} className="flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-gray-50"><Download className="h-3.5 w-3.5" />Exportar JSON</button>
               </div>
             </div>
 

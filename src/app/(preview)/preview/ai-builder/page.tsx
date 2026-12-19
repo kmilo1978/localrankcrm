@@ -160,6 +160,12 @@ export default function AiBuilderPage() {
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-4xl">
+        <div className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="font-semibold">Esta pantalla solo responde texto (no guarda en el CRM)</p>
+          <p className="mt-1 text-xs">
+            Para crear tareas, contactos, notas, citas o recordatorios reales (por voz o texto), usa la <strong>burbuja flotante del Asistente IA</strong> (abajo a la derecha).
+          </p>
+        </div>
         <div className="mb-6">
           <h1 className="text-2xl font-bold flex items-center gap-2"><Wand2 className="h-6 w-6 text-purple-600" />Constructor IA</h1>
           <p className="text-sm text-muted-foreground">Dile qué hacer y la IA lo ejecuta en el módulo correcto. Mezcla manual + automático.</p>
