@@ -52,51 +52,52 @@ const UPDATES = [
   { version: "2.0.4", date: "20 Jul 2026", title: "Workspace aislados, Archivos & IA, Focus", highlights: ["Cada workspace tiene datos independientes", "Importar archivos y preguntarle a la IA", "Modo Pomodoro con timer y estadísticas"] },
 ];
 
-export function UpdateBanner() {
-  const [visible, setVisible] = useState(false);
+export function UpdateBanner({ compact = false }: { compact?: boolean } = {}) {
+  const [hasNew, setHasNew] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const dismissed = localStorage.getItem("localrank_update_dismissed");
-    if (dismissed !== CURRENT_VERSION) {
-      setVisible(true);
-    }
+    setHasNew(dismissed !== CURRENT_VERSION);
   }, []);
 
-  function dismiss() {
-    setVisible(false);
+  function openModal() {
+    setShowDetails(true);
+    setHasNew(false);
     localStorage.setItem("localrank_update_dismissed", CURRENT_VERSION);
   }
 
-  if (!visible) return null;
+  function closeModal() {
+    setShowDetails(false);
+    setHasNew(false);
+    localStorage.setItem("localrank_update_dismissed", CURRENT_VERSION);
+  }
 
   return (
     <>
-      {/* Banner */}
-      <div className="fixed top-3 right-3 z-30 max-w-[calc(100vw-4.5rem)] sm:max-w-sm animate-in slide-in-from-top">
-        <div className="rounded-lg border bg-white shadow-lg overflow-hidden">
-          <div className="flex items-center gap-3 px-4 py-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10 shrink-0">
-              <Sparkles className="h-4 w-4 text-brand" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold">Actualización v{CURRENT_VERSION}</p>
-              <p className="text-[10px] text-muted-foreground truncate">{UPDATES[0]?.title}</p>
-            </div>
-            <button onClick={() => setShowDetails(true)} className="rounded px-2 py-1 text-[10px] font-medium text-brand hover:bg-brand/5 shrink-0">Ver</button>
-            <button onClick={dismiss} className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-gray-100 shrink-0"><X className="h-3.5 w-3.5" /></button>
-          </div>
-        </div>
-      </div>
+      {compact && (
+        <button
+          type="button"
+          onClick={openModal}
+          className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white transition-colors"
+          title={`Novedades v${CURRENT_VERSION}`}
+          aria-label={`Ver novedades v${CURRENT_VERSION}`}
+        >
+          <Sparkles className="h-4 w-4" strokeWidth={1.8} />
+          {hasNew && (
+            <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-amber-300" />
+          )}
+        </button>
+      )}
 
       {/* Details modal */}
       {showDetails && (
-        <div className="fixed inset-0 z-[70] flex items-start justify-center pt-20 bg-black/30" onClick={() => setShowDetails(false)}>
+        <div className="fixed inset-0 z-[70] flex items-start justify-center pt-20 bg-black/30" onClick={closeModal}>
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl mx-4 max-h-[70vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold flex items-center gap-2"><Sparkles className="h-4 w-4 text-brand" />Novedades</h3>
-              <button onClick={() => { setShowDetails(false); dismiss(); }} className="rounded p-1 hover:bg-gray-100"><X className="h-4 w-4" /></button>
+              <h3 className="text-sm font-bold flex items-center gap-2"><Sparkles className="h-4 w-4 text-brand" />Novedades (v{CURRENT_VERSION})</h3>
+              <button onClick={closeModal} className="rounded p-1 hover:bg-gray-100"><X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-4">
               {UPDATES.map(update => (
@@ -116,7 +117,7 @@ export function UpdateBanner() {
                 </div>
               ))}
             </div>
-            <button onClick={() => { setShowDetails(false); dismiss(); }} className="w-full mt-4 rounded-md bg-brand py-2 text-sm font-medium text-white hover:bg-brand-hover">Entendido</button>
+            <button onClick={closeModal} className="w-full mt-4 rounded-md bg-brand py-2 text-sm font-medium text-white hover:bg-brand-hover">Entendido</button>
           </div>
         </div>
       )}

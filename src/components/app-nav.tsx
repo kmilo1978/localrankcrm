@@ -61,6 +61,7 @@ import { getActiveWorkspaceId, loadFromStorage } from "@/lib/local-storage";
 import { useEvents } from "@/components/use-events";
 import { PwaInstallButton } from "@/components/pwa-provider";
 import { CloudSyncStatus } from "@/components/cloud-sync";
+import { UpdateBanner } from "@/components/update-banner";
 
 // Navigation organized by categories (as per architecture)
 type NavItem = { href: string; label: string; icon: typeof LayoutDashboard; badge?: boolean | string };
@@ -238,6 +239,7 @@ export function AppNav({
           </span>
           <span className="block text-[11px] text-white/60">{activeWsName || "Enterprise CRM"}</span>
         </span>
+        <UpdateBanner compact />
         <PwaInstallButton compact />
         <CloudSyncStatus compact />
         <button
