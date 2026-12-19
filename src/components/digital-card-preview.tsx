@@ -151,9 +151,20 @@ export function DigitalCardPreviewModal({
                 </p>
               )}
               {card.location && (
-                <p className={`mt-1.5 inline-flex items-center gap-1 text-[11px] ${headerTextLight ? "text-white/85" : "text-slate-500"}`}>
-                  <MapPin className="h-3 w-3" /> {card.location}
-                </p>
+                card.mapsUrl ? (
+                  <a
+                    href={card.mapsUrl.startsWith("http") ? card.mapsUrl : `https://${card.mapsUrl}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`mt-1.5 inline-flex items-center gap-1 text-[11px] underline-offset-2 hover:underline ${headerTextLight ? "text-white/90" : "text-slate-600"}`}
+                  >
+                    <MapPin className="h-3 w-3" /> {card.location}
+                  </a>
+                ) : (
+                  <p className={`mt-1.5 inline-flex items-center gap-1 text-[11px] ${headerTextLight ? "text-white/85" : "text-slate-500"}`}>
+                    <MapPin className="h-3 w-3" /> {card.location}
+                  </p>
+                )
               )}
             </div>
 

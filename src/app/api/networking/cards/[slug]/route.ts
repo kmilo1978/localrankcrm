@@ -40,6 +40,13 @@ export async function GET(
       services: card.services,
       socialLinks: card.socialLinks,
       consentText: card.consentText,
+      buttonStyle: card.buttonStyle,
+      buttonShape: card.buttonShape,
+      fontStyle: card.fontStyle,
+      backgroundUrl: card.backgroundUrl,
+      youtubeUrl: card.youtubeUrl,
+      mapsUrl: card.mapsUrl,
+      customLinks: card.customLinks,
     },
   });
 }
