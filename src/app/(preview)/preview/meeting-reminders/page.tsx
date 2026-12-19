@@ -69,10 +69,13 @@ export default function MeetingRemindersPage() {
   });
 
   useEffect(() => {
-    setReminders(loadFromStorage("meeting_reminders", SEED_REMINDERS));
+    const loadAll = () => setReminders(loadFromStorage("meeting_reminders", SEED_REMINDERS));
+    loadAll();
     setConfig(loadFromStorage("meeting_reminder_config", DEFAULT_CONFIG));
     setAiReady(isAiConfigured());
     void isAnyAiConfigured().then((ok) => setAiReady(ok));
+    window.addEventListener("localrank-meeting-reminders-updated", loadAll);
+    return () => window.removeEventListener("localrank-meeting-reminders-updated", loadAll);
   }, []);
 
   function save(u: MeetingReminder[]) { setReminders(u); saveToStorage("meeting_reminders", u); }
@@ -148,9 +151,10 @@ export default function MeetingRemindersPage() {
         <div className="mb-6 flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2"><BellRing className="h-6 w-6 text-brand" />Meeting Reminders</h1>
-            <p className="text-sm text-muted-foreground">{scheduled.length} programados · Recordatorios automáticos por email, SMS y WhatsApp</p>
+            <p className="text-sm text-muted-foreground">{scheduled.length} programados · Alerta con sonido y ventana fija hasta cerrar o reprogramar</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => window.dispatchEvent(new Event("localrank-test-meeting-alert"))} className="flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 hover:bg-amber-100"><Bell className="h-3.5 w-3.5" />Probar alerta</button>
             <button onClick={() => setShowConfig(!showConfig)} className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50"><Settings className="h-3.5 w-3.5" />Config</button>
             <button onClick={() => setShowNew(true)} className="flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Plus className="h-4 w-4" />Nuevo recordatorio</button>
           </div>

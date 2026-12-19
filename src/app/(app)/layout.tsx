@@ -8,6 +8,7 @@ import { UndoToast } from "@/components/undo-toast";
 import { PwaProvider } from "@/components/pwa-provider";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { BiometricLockGate } from "@/components/biometric-lock";
+import { MeetingReminderPopup } from "@/components/meeting-reminder-popup";
 
 export default function AppLayout({
   children,
@@ -23,6 +24,7 @@ export default function AppLayout({
       <AiAssistant />
       <UndoToast />
       <BiometricLockGate />
+      <MeetingReminderPopup />
     </div>
   );
 }

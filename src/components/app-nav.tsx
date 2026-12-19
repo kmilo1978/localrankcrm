@@ -97,10 +97,8 @@ const NAV_CATEGORIES: NavCategory[] = [
   ]},
   { label: "Conversaciones", items: [
     { href: "/inbox", label: "Bandeja Unificada", icon: MessageSquare, badge: true },
-    { href: "/settings/quick-replies", label: "Macros & Resp.", icon: Zap },
     { href: "/templates", label: "Plantillas", icon: Send },
     { href: "/support-settings", label: "SLA & CSAT", icon: ShieldCheck },
-    { href: "/help-center", label: "Centro de Ayuda", icon: HelpCircle },
     { href: "/meeting-reminders", label: "Meeting Reminders", icon: Bell },
     { href: "/scheduler", label: "Scheduler", icon: Clock },
   ]},
@@ -121,15 +119,12 @@ const NAV_CATEGORIES: NavCategory[] = [
   ]},
   { label: "Equipo & Espacios", items: [
     { href: "/team", label: "Equipo", icon: UsersRound },
-    { href: "/team-chat", label: "Chat interno", icon: MessageSquare },
     { href: "/workspaces", label: "Workspace", icon: FolderOpen },
     { href: "/vault", label: "Bóveda", icon: Database },
   ]},
   { label: "Datos & Control", items: [
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
-    { href: "/files", label: "Archivos & IA", icon: FileText },
     { href: "/backup", label: "Backup", icon: Database },
-    { href: "/audit", label: "Auditoría", icon: History },
     { href: "/url-shortener", label: "Acortador URL", icon: Link2 },
     { href: "/lab", label: "Laboratorio", icon: FlaskConical },
   ]},

@@ -25,7 +25,9 @@ const TABS = [
   { href: "/preview/settings/team", label: "Equipo" },
   { href: "/preview/settings/account", label: "Cuenta" },
   { href: "/preview/settings/credentials", label: "Credenciales" },
+  { href: "/preview/settings/audit", label: "Auditoría" },
   // Ayuda
+  { href: "/preview/settings/help-center", label: "Centro de Ayuda" },
   { href: "/preview/settings/docs", label: "Documentación" },
   { href: "/preview/settings/suggestions", label: "Sugerencias" },
 ] as const;
