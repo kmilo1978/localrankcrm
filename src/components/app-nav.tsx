@@ -238,6 +238,7 @@ export function AppNav({
           </span>
           <span className="block text-[11px] text-white/60">{activeWsName || "Enterprise CRM"}</span>
         </span>
+        <PwaInstallButton compact />
         <CloudSyncStatus compact />
         <button
           onClick={() => {
@@ -300,7 +301,6 @@ export function AppNav({
 
       {/* Help & Support */}
       <div className="mb-1 space-y-0.5 border-t border-white/10 pt-2">
-        <PwaInstallButton />
         <Link href={`${prefix}/docs`} className={cn("flex items-center gap-[10px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors", pathname === `${prefix}/docs` || pathname === "/docs" ? "bg-[var(--sidebar-active)] text-[var(--sidebar-active-text)]" : "text-white/50 hover:text-white/80 hover:bg-white/5")}>
           <Book className="h-[14px] w-[14px]" strokeWidth={1.5} /><span>Documentación</span>
         </Link>

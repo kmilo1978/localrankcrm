@@ -60,7 +60,13 @@ export function PwaProvider() {
  * Botón "Instalar aplicación" con detección automática de Android y Escritorio.
  * Se oculta automáticamente cuando el CRM ya corre en modo standalone.
  */
-export function PwaInstallButton({ className = "" }: { className?: string }) {
+export function PwaInstallButton({
+  className = "",
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
   const [standalone, setStandalone] = useState(true);
   const [canPrompt, setCanPrompt] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -108,19 +114,31 @@ export function PwaInstallButton({ className = "" }: { className?: string }) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => void handleInstall()}
-        className={
-          className ||
-          "flex w-full items-center gap-[10px] rounded-lg px-3 py-2 text-xs font-medium text-white bg-white/10 hover:bg-white/20 transition-colors"
-        }
-      >
-        <Download className="h-[15px] w-[15px] shrink-0" strokeWidth={1.7} />
-        <span className="truncate">
+      {compact ? (
+        <button
+          type="button"
+          onClick={() => void handleInstall()}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white transition-colors"
+          title={canPrompt ? "Instalar aplicación" : "Cómo instalar la app"}
+          aria-label="Instalar aplicación"
+        >
+          <Download className="h-4 w-4" strokeWidth={1.8} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void handleInstall()}
+          className={
+            className ||
+            "flex w-full items-center gap-[10px] rounded-lg px-3 py-2 text-xs font-medium text-white bg-white/10 hover:bg-white/20 transition-colors"
+          }
+        >
+          <Download className="h-[15px] w-[15px] shrink-0" strokeWidth={1.7} />
+          <span className="truncate">
           {canPrompt ? "Instalar aplicación" : "Instalar app"}
         </span>
       </button>
+      )}
 
       {showHelp && (
         <div
