@@ -130,6 +130,23 @@ const MCP_TOOLS = [
     description: "Resumen real de tarjetas digitales, códigos QR dinámicos, tarjetas NFC, eventos y ROI.",
     inputSchema: { type: "object", properties: {} },
   },
+  {
+    name: "save_meeting_summary",
+    description: "Guarda el resumen de una reunión (por ejemplo leído desde el correo en Claude) directamente dentro de la ficha del contacto y en Notas. Si el contacto no existe, lo crea.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        contactName: { type: "string", description: "Nombre del contacto o empresa" },
+        contactEmail: { type: "string", description: "Correo del contacto (opcional, ayuda a evitar duplicados)" },
+        meetingTitle: { type: "string", description: "Título de la reunión (opcional)" },
+        summary: { type: "string", description: "Resumen completo de la reunión" },
+        date: { type: "string", description: "Fecha YYYY-MM-DD (opcional)" },
+        nextSteps: { type: "array", items: { type: "string" }, description: "Acuerdos o próximos pasos (opcional)" },
+        createTasks: { type: "boolean", description: "Si es true, crea tareas por cada próximo paso" },
+      },
+      required: ["contactName", "summary"],
+    },
+  },
 ];
 
 async function runTool(name: string, args: Record<string, unknown>) {
@@ -334,6 +351,113 @@ async function runTool(name: string, args: Record<string, unknown>) {
             roiPct: budget > 0 ? Math.round(((revenue - budget) / budget) * 100) : null,
           };
         }),
+      };
+    }
+
+    case "save_meeting_summary": {
+      const contactName = String(args.contactName || "").trim();
+      const contactEmail = String(args.contactEmail || "").trim();
+      const summary = String(args.summary || "").trim();
+      if (!contactName || !summary) {
+        throw new Error("contactName y summary son obligatorios.");
+      }
+      const meetingDate = String(args.date || today).trim() || today;
+      const meetingTitle = String(args.meetingTitle || `Reunión con ${contactName}`).trim();
+      const nextSteps = Array.isArray(args.nextSteps)
+        ? args.nextSteps.map((s) => String(s).trim()).filter(Boolean)
+        : [];
+      const shouldCreateTasks = Boolean(args.createTasks);
+
+      const formattedBody = [
+        `📋 ${meetingTitle} (${meetingDate})`,
+        "",
+        summary,
+        ...(nextSteps.length > 0 ? ["", "Próximos pasos:", ...nextSteps.map((s) => `• ${s}`)] : []),
+      ].join("\n");
+
+      // 1. Find or create contact and attach note directly inside contact.notes
+      const contacts = readKey<Array<Record<string, unknown>>>(payload, "contacts", []);
+      const qName = contactName.toLowerCase();
+      const qEmail = contactEmail.toLowerCase();
+      const existing = contacts.find((c) => {
+        const nameMatch = String(c.name || "").trim().toLowerCase() === qName;
+        const emailMatch = qEmail && String(c.email || "").trim().toLowerCase() === qEmail;
+        return emailMatch || nameMatch;
+      });
+
+      const noteEntry = { id: newId(), content: formattedBody, createdAt: meetingDate };
+      let targetContactId = "";
+      let createdContact = false;
+
+      if (existing) {
+        targetContactId = String(existing.id || "");
+        const prevNotes = Array.isArray(existing.notes) ? existing.notes : [];
+        existing.notes = [noteEntry, ...prevNotes];
+        writeKey(payload, "contacts", contacts);
+      } else {
+        targetContactId = newId();
+        createdContact = true;
+        const newContact = {
+          id: targetContactId,
+          name: contactName,
+          phone: "",
+          email: contactEmail,
+          company: "",
+          role: "",
+          image: "",
+          archived: false,
+          tags: ["Reunión", "MCP"],
+          createdAt: meetingDate,
+          customFields: [],
+          notes: [noteEntry],
+          reminders: [],
+        };
+        writeKey(payload, "contacts", [newContact, ...contacts]);
+      }
+
+      // 2. Also add to global Notes module so it appears in search and Notas
+      const notes = readKey<Array<Record<string, unknown>>>(payload, "notes", []);
+      notes.unshift({
+        id: newId(),
+        title: `${meetingTitle} — ${contactName}`,
+        content: formattedBody,
+        tags: ["Reunión", "Claude MCP"],
+        pinned: false,
+        createdAt: meetingDate,
+      });
+      writeKey(payload, "notes", notes);
+
+      // 3. Optionally create tasks from nextSteps
+      let createdTasks = 0;
+      if (shouldCreateTasks && nextSteps.length > 0) {
+        const tasks = readKey<Array<Record<string, unknown>>>(payload, "tasks", []);
+        for (const step of nextSteps) {
+          tasks.unshift({
+            id: newId(),
+            title: `${contactName}: ${step}`,
+            status: "pending",
+            done: false,
+            priority: "media",
+            dueDate: meetingDate,
+            assignee: "",
+            createdAt: meetingDate,
+          });
+          createdTasks += 1;
+        }
+        writeKey(payload, "tasks", tasks);
+      }
+
+      await saveSyncPayload(sync.orgId, payload, "mcp-meeting-summary");
+
+      return {
+        saved: true,
+        contactId: targetContactId,
+        contactName,
+        createdContact,
+        createdTasks,
+        message: createdContact
+          ? `Contacto "${contactName}" creado y resumen guardado en su ficha y en Notas.`
+          : `Resumen guardado dentro de la ficha de "${contactName}" y en Notas.`,
       };
     }
 
