@@ -20,7 +20,6 @@ const TABS = [
   // Personalización
   { href: "/preview/settings/branding", label: "Marca" },
   { href: "/preview/settings/appearance", label: "Apariencia" },
-  { href: "/preview/settings/shortcuts", label: "Atajos" },
   // Organización
   { href: "/preview/settings/team", label: "Equipo" },
   { href: "/preview/settings/account", label: "Cuenta" },

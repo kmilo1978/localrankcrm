@@ -126,7 +126,6 @@ const NAV_CATEGORIES: NavCategory[] = [
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/backup", label: "Backup", icon: Database },
     { href: "/url-shortener", label: "Acortador URL", icon: Link2 },
-    { href: "/lab", label: "Laboratorio", icon: FlaskConical },
   ]},
 ];
 
