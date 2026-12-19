@@ -2,6 +2,7 @@
 import { useState, useRef } from "react";
 import { AlertTriangle, Download, Upload, Trash2, UserX } from "lucide-react";
 import { BiometricLockSettingsCard } from "@/components/biometric-lock";
+import { PwaInstallButton } from "@/components/pwa-provider";
 
 export default function AccountSettingsPage() {
   const [showDelete, setShowDelete] = useState(false);
@@ -115,6 +116,17 @@ export default function AccountSettingsPage() {
       <div>
         <h3 className="text-lg font-bold">Cuenta</h3>
         <p className="text-sm text-muted-foreground">Gestiona tu cuenta, exporta datos o elimina todo.</p>
+      </div>
+
+      {/* Install App (PWA) */}
+      <div className="rounded-lg border p-5 space-y-2">
+        <h4 className="text-sm font-semibold">Instalar aplicación (Android y Escritorio)</h4>
+        <p className="text-xs text-muted-foreground">
+          Instala LocalRank CRM en la pantalla de inicio de tu celular o computador para abrirlo como app propia.
+        </p>
+        <div className="pt-1">
+          <PwaInstallButton className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors" />
+        </div>
       </div>
 
       {/* Biometric Lock (Android / Desktop) */}

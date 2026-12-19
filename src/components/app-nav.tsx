@@ -59,7 +59,6 @@ import { cn, initials } from "@/lib/utils";
 import { signOut } from "@/lib/auth/client";
 import { getActiveWorkspaceId, loadFromStorage } from "@/lib/local-storage";
 import { useEvents } from "@/components/use-events";
-import { PwaInstallButton } from "@/components/pwa-provider";
 import { CloudSyncStatus } from "@/components/cloud-sync";
 import { UpdateBanner } from "@/components/update-banner";
 
@@ -240,7 +239,6 @@ export function AppNav({
           <span className="block text-[11px] text-white/60">{activeWsName || "Enterprise CRM"}</span>
         </span>
         <UpdateBanner compact />
-        <PwaInstallButton compact />
         <CloudSyncStatus compact />
         <button
           onClick={() => {
