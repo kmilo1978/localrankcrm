@@ -67,7 +67,7 @@ function applyRemotePayload(payload: Record<string, unknown>): void {
   }
 }
 
-export function CloudSyncStatus() {
+export function CloudSyncStatus({ compact = false }: { compact?: boolean } = {}) {
   const [state, setState] = useState<SyncState>("idle");
   const [label, setLabel] = useState("Nube: Conectando...");
   const [hasRemoteUpdate, setHasRemoteUpdate] = useState(false);
@@ -211,6 +211,43 @@ export function CloudSyncStatus() {
   }, [pullIfNewer, pushToCloud]);
 
   const Icon = state === "offline" || state === "auth" ? CloudOff : state === "syncing" ? RefreshCw : Cloud;
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (hasRemoteUpdate) {
+            setHasRemoteUpdate(false);
+            window.location.reload();
+            return;
+          }
+          void pullIfNewer(true);
+        }}
+        className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors ${
+          hasRemoteUpdate
+            ? "bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-300/60"
+            : "text-white/60 hover:bg-white/10 hover:text-white"
+        }`}
+        title={hasRemoteUpdate ? "Nube: Hay cambios nuevos. Clic para recargar." : `${label} (clic para sincronizar)`}
+        aria-label={hasRemoteUpdate ? "Ver cambios nuevos de la nube" : label}
+      >
+        <Icon
+          className={`h-4 w-4 ${
+            state === "syncing"
+              ? "animate-spin text-white"
+              : state === "synced"
+                ? "text-emerald-300"
+                : "text-amber-300"
+          }`}
+          strokeWidth={1.8}
+        />
+        {hasRemoteUpdate && (
+          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400" />
+        )}
+      </button>
+    );
+  }
 
   return (
     <button
