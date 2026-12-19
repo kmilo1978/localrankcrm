@@ -13,6 +13,7 @@
 - [x] Grabador de reuniones en vivo con resumen IA dentro de cada contacto
 - [x] Asistente IA tipo burbuja con creación de contactos, tareas, recordatorios y reserva de reuniones en Calendario
 - [x] Bloqueo rápido con huella / rostro (WebAuthn por dispositivo + PIN de respaldo)
+- [x] Módulo de Eventos / Ferias + campañas UTM + cálculo de CPL y ROI
 
 ## Pendiente para próximas sesiones
 
@@ -20,7 +21,6 @@
 - [ ] Limpiar variable duplicada `ALLOW_SIGNU` en Vercel
 
 ### Networking IA (Fase B)
-- [ ] Módulo de Eventos / Ferias + campañas + cálculo de ROI
 - [ ] Conectar escáner OCR existente al flujo de Networking (duplicados, evento y embudo)
 
 ### Canales e integraciones

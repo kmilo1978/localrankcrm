@@ -80,11 +80,28 @@ export type NfcCard = {
   createdAt: string;
 };
 
+export type EventStatus = "planificado" | "activo" | "finalizado";
+
+export type NetworkingEvent = {
+  id: string;
+  name: string;
+  date: string;
+  location?: string;
+  campaign: string;
+  budget: number;
+  revenue: number;
+  salesCount: number;
+  status: EventStatus;
+  notes?: string;
+  createdAt: string;
+};
+
 export type NetworkingCapture = {
   id: string;
   cardSlug: string;
   qrCode?: string;
   nfcCode?: string;
+  eventId?: string;
   source: "qr" | "nfc" | "direct";
   name: string;
   company?: string;
@@ -104,6 +121,7 @@ export type NetworkingCapture = {
 export const DIGITAL_CARDS_KEY = "digital_cards";
 export const DYNAMIC_QRS_KEY = "dynamic_qr_codes";
 export const NFC_CARDS_KEY = "nfc_cards";
+export const NETWORKING_EVENTS_KEY = "networking_events";
 export const NETWORKING_CAPTURES_KEY = "networking_captures";
 export const QR_SCAN_EVENTS_KEY = "qr_scan_events";
 
@@ -333,6 +351,15 @@ export function loadNfcCards(): NfcCard[] {
 
 export function saveNfcCards(cards: NfcCard[]): void {
   saveToStorage(NFC_CARDS_KEY, cards);
+}
+
+export function loadNetworkingEvents(): NetworkingEvent[] {
+  const stored = loadFromStorage<NetworkingEvent[] | null>(NETWORKING_EVENTS_KEY, null);
+  return Array.isArray(stored) ? stored : [];
+}
+
+export function saveNetworkingEvents(events: NetworkingEvent[]): void {
+  saveToStorage(NETWORKING_EVENTS_KEY, events);
 }
 
 export function loadNetworkingCaptures(): NetworkingCapture[] {

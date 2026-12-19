@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  Calendar,
   Check,
   Copy,
   CreditCard,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  TrendingUp,
   UserCheck,
   Users,
   X,
@@ -32,31 +34,59 @@ import {
   loadDigitalCards,
   loadDynamicQrs,
   loadNetworkingCaptures,
+  loadNetworkingEvents,
   loadNfcCards,
   saveDigitalCards,
   saveDynamicQrs,
+  saveNetworkingEvents,
   saveNfcCards,
   slugify,
   type CardTemplate,
   type DigitalCard,
   type DynamicQrCode,
+  type EventStatus,
   type NetworkingCapture,
+  type NetworkingEvent,
   type NfcCard,
   type QrTargetType,
 } from "@/lib/networking-store";
 import { QrCodeView } from "@/components/qr-code-view";
 import { PhoneCodeInput } from "@/components/phone-code-input";
 
-type Tab = "cards" | "qrs" | "nfc" | "captures";
+type Tab = "cards" | "qrs" | "nfc" | "events" | "captures";
 
 export default function NetworkingPage() {
   const [tab, setTab] = useState<Tab>("cards");
   const [cards, setCards] = useState<DigitalCard[]>([]);
   const [qrs, setQrs] = useState<DynamicQrCode[]>([]);
   const [nfcCards, setNfcCards] = useState<NfcCard[]>([]);
+  const [events, setEvents] = useState<NetworkingEvent[]>([]);
   const [captures, setCaptures] = useState<NetworkingCapture[]>([]);
   const [showNewNfc, setShowNewNfc] = useState(false);
   const [nfcForm, setNfcForm] = useState({ label: "", code: "", cardSlug: "", notes: "" });
+  const [showEventForm, setShowEventForm] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventForm, setEventForm] = useState<{
+    name: string;
+    date: string;
+    location: string;
+    campaign: string;
+    budget: string;
+    revenue: string;
+    salesCount: string;
+    status: EventStatus;
+    notes: string;
+  }>({
+    name: "",
+    date: "",
+    location: "",
+    campaign: "",
+    budget: "0",
+    revenue: "0",
+    salesCount: "0",
+    status: "activo",
+    notes: "",
+  });
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [showNewQr, setShowNewQr] = useState(false);
   const [editingQrId, setEditingQrId] = useState<string | null>(null);
@@ -95,15 +125,131 @@ export default function NetworkingPage() {
     const loadedCards = loadDigitalCards();
     const loadedQrs = loadDynamicQrs();
     const loadedNfcs = loadNfcCards();
+    const loadedEvents = loadNetworkingEvents();
     const loadedCaptures = loadNetworkingCaptures();
     setCards(loadedCards);
     setQrs(loadedQrs);
     setNfcCards(loadedNfcs);
+    setEvents(loadedEvents);
     setCaptures(loadedCaptures);
     // Persist starter card/QR once so Supabase sync picks them up automatically
     saveDigitalCards(loadedCards);
     saveDynamicQrs(loadedQrs);
   }, []);
+
+  function updateEvents(next: NetworkingEvent[]) {
+    setEvents(next);
+    saveNetworkingEvents(next);
+  }
+
+  function openNewEventForm() {
+    setEditingEventId(null);
+    setEventForm({
+      name: "",
+      date: new Date().toISOString().split("T")[0]!,
+      location: "",
+      campaign: "",
+      budget: "0",
+      revenue: "0",
+      salesCount: "0",
+      status: "activo",
+      notes: "",
+    });
+    setShowEventForm(true);
+  }
+
+  function openEditEventForm(ev: NetworkingEvent) {
+    setEditingEventId(ev.id);
+    setEventForm({
+      name: ev.name,
+      date: ev.date,
+      location: ev.location || "",
+      campaign: ev.campaign,
+      budget: String(ev.budget || 0),
+      revenue: String(ev.revenue || 0),
+      salesCount: String(ev.salesCount || 0),
+      status: ev.status,
+      notes: ev.notes || "",
+    });
+    setShowEventForm(true);
+  }
+
+  function saveEventForm() {
+    if (!eventForm.name.trim()) {
+      notify("Escribe el nombre del evento o feria");
+      return;
+    }
+    const campaign = slugify(eventForm.campaign.trim() || eventForm.name.trim()) || "evento";
+    const budget = Math.max(0, Number(eventForm.budget) || 0);
+    const revenue = Math.max(0, Number(eventForm.revenue) || 0);
+    const salesCount = Math.max(0, Math.round(Number(eventForm.salesCount) || 0));
+
+    if (editingEventId) {
+      updateEvents(
+        events.map((ev) =>
+          ev.id === editingEventId
+            ? {
+                ...ev,
+                name: eventForm.name.trim(),
+                date: eventForm.date || ev.date,
+                location: eventForm.location.trim(),
+                campaign,
+                budget,
+                revenue,
+                salesCount,
+                status: eventForm.status,
+                notes: eventForm.notes.trim(),
+              }
+            : ev
+        )
+      );
+      notify("Evento actualizado");
+    } else {
+      const created: NetworkingEvent = {
+        id: generateId(),
+        name: eventForm.name.trim(),
+        date: eventForm.date || new Date().toISOString().split("T")[0]!,
+        location: eventForm.location.trim(),
+        campaign,
+        budget,
+        revenue,
+        salesCount,
+        status: eventForm.status,
+        notes: eventForm.notes.trim(),
+        createdAt: new Date().toISOString().split("T")[0]!,
+      };
+      updateEvents([created, ...events]);
+      notify("Evento creado. Ya puedes generar su QR para medir el ROI.");
+    }
+    setShowEventForm(false);
+    setEditingEventId(null);
+  }
+
+  function deleteEvent(id: string) {
+    if (!confirm("¿Eliminar este evento?")) return;
+    updateEvents(events.filter((ev) => ev.id !== id));
+    notify("Evento eliminado");
+  }
+
+  function createQrForEvent(ev: NetworkingEvent) {
+    const defaultSlug = cards[0]?.slug || "localrank";
+    setEditingQrId(null);
+    setQrForm({
+      label: `QR ${ev.name}`,
+      code: slugify(`qr-${ev.campaign}`),
+      type: "card",
+      targetId: defaultSlug,
+      destinationUrl: `/c/${defaultSlug}?src=qr`,
+      utmSource: "qr",
+      utmMedium: "evento",
+      utmCampaign: ev.campaign,
+      fgColor: "#00288e",
+      bgColor: "#ffffff",
+      logoUrl: "",
+    });
+    setTab("qrs");
+    setShowNewQr(true);
+  }
 
   function updateNfcCards(next: NfcCard[]) {
     setNfcCards(next);
@@ -472,6 +618,15 @@ export default function NetworkingPage() {
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" /> Tarjetas NFC ({nfcCards.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("events")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "events" ? "bg-brand text-white" : "border bg-card hover:bg-muted"
+            }`}
+          >
+            <TrendingUp className="h-3.5 w-3.5" /> Eventos y ROI ({events.length})
           </button>
           <button
             type="button"
@@ -1378,7 +1533,247 @@ export default function NetworkingPage() {
           </div>
         )}
 
-        {/* TAB 4: CAPTURED LEADS */}
+        {/* TAB 4: EVENTS & ROI */}
+        {tab === "events" && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Agrupa códigos QR y prospectos por feria o evento para medir costo por lead y retorno (ROI).
+              </p>
+              <button
+                type="button"
+                onClick={openNewEventForm}
+                className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+              >
+                <Plus className="h-3.5 w-3.5" /> Nuevo evento / feria
+              </button>
+            </div>
+
+            {showEventForm && (
+              <div className="rounded-xl border bg-card p-4 space-y-3">
+                <h3 className="text-sm font-bold">
+                  {editingEventId ? "Editar evento" : "Registrar evento o feria"}
+                </h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Nombre del evento *</label>
+                    <input
+                      value={eventForm.name}
+                      onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })}
+                      placeholder="Ej: Feria Empresarial Medellín"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Fecha</label>
+                    <input
+                      type="date"
+                      value={eventForm.date}
+                      onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Ubicación</label>
+                    <input
+                      value={eventForm.location}
+                      onChange={(e) => setEventForm({ ...eventForm, location: e.target.value })}
+                      placeholder="Plaza Mayor / Online"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Etiqueta campaña (UTM)</label>
+                    <input
+                      value={eventForm.campaign}
+                      onChange={(e) => setEventForm({ ...eventForm, campaign: slugify(e.target.value) })}
+                      placeholder="feria_medellin_2026"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Estado</label>
+                    <select
+                      value={eventForm.status}
+                      onChange={(e) => setEventForm({ ...eventForm, status: e.target.value as EventStatus })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    >
+                      <option value="planificado">Planificado</option>
+                      <option value="activo">Activo</option>
+                      <option value="finalizado">Finalizado</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Inversión / Costo ($)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={eventForm.budget}
+                      onChange={(e) => setEventForm({ ...eventForm, budget: e.target.value })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Ventas generadas ($)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={eventForm.revenue}
+                      onChange={(e) => setEventForm({ ...eventForm, revenue: e.target.value })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Clientes cerrados</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={eventForm.salesCount}
+                      onChange={(e) => setEventForm({ ...eventForm, salesCount: e.target.value })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={saveEventForm}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Guardar evento
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowEventForm(false);
+                      setEditingEventId(null);
+                    }}
+                    className="rounded-md border px-4 py-2 text-xs font-medium hover:bg-muted"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {events.length === 0 ? (
+              <div className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">
+                Aún no tienes eventos o ferias registradas. Crea el primero para generar su QR y medir el ROI real.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {events.map((ev) => {
+                  const evQrs = qrs.filter(
+                    (q) => q.utmCampaign && q.utmCampaign.toLowerCase() === ev.campaign.toLowerCase()
+                  );
+                  const qrCodeSet = new Set(evQrs.map((q) => q.code));
+                  const evScans = evQrs.reduce((s, q) => s + (q.scans || 0), 0);
+                  const evLeads = captures.filter(
+                    (c) => c.eventId === ev.id || (c.qrCode && qrCodeSet.has(c.qrCode))
+                  ).length;
+                  const cpl = evLeads > 0 && ev.budget > 0 ? ev.budget / evLeads : null;
+                  const roi = ev.budget > 0 ? ((ev.revenue - ev.budget) / ev.budget) * 100 : null;
+
+                  return (
+                    <div key={ev.id} className="rounded-xl border bg-card p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="truncate text-sm font-bold">{ev.name}</h3>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                                ev.status === "activo"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : ev.status === "finalizado"
+                                    ? "bg-muted text-muted-foreground"
+                                    : "bg-blue-100 text-blue-800"
+                              }`}
+                            >
+                              {ev.status}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar className="h-3 w-3" /> {ev.date}
+                            </span>
+                            {ev.location && <span>· {ev.location}</span>}
+                            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+                              {ev.campaign}
+                            </span>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteEvent(ev.id)}
+                          className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                          title="Eliminar evento"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                        <div className="rounded-lg bg-muted/40 p-2">
+                          <p className="text-[10px] text-muted-foreground">Escaneos QR</p>
+                          <p className="font-bold">{evScans}</p>
+                        </div>
+                        <div className="rounded-lg bg-muted/40 p-2">
+                          <p className="text-[10px] text-muted-foreground">Leads</p>
+                          <p className="font-bold">{evLeads}</p>
+                        </div>
+                        <div className="rounded-lg bg-muted/40 p-2">
+                          <p className="text-[10px] text-muted-foreground">Costo / Lead</p>
+                          <p className="font-bold">
+                            {cpl !== null ? `$${Math.round(cpl).toLocaleString("es-CO")}` : "—"}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-muted/40 p-2">
+                          <p className="text-[10px] text-muted-foreground">ROI</p>
+                          <p
+                            className={`font-bold ${
+                              roi === null
+                                ? "text-foreground"
+                                : roi >= 0
+                                  ? "text-emerald-700"
+                                  : "text-red-700"
+                            }`}
+                          >
+                            {roi !== null ? `${roi >= 0 ? "+" : ""}${Math.round(roi)}%` : "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+                        <span>Inversión: <strong>${ev.budget.toLocaleString("es-CO")}</strong></span>
+                        <span>Ventas: <strong>${ev.revenue.toLocaleString("es-CO")}</strong></span>
+                        <span>Cierres: <strong>{ev.salesCount}</strong></span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => createQrForEvent(ev)}
+                          className="inline-flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover"
+                        >
+                          <QrCode className="h-3.5 w-3.5" /> Crear QR del evento
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditEventForm(ev)}
+                          className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                        >
+                          Editar / Ventas
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 5: CAPTURED LEADS */}
         {tab === "captures" && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
