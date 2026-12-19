@@ -4,6 +4,11 @@
  */
 
 const COMPOSIO_API_BASE = "https://backend.composio.dev/api/v3";
+const COMPOSIO_MCP_URL = "https://connect.composio.dev/mcp";
+
+export function isComposioConsumerKey(apiKey: string): boolean {
+  return apiKey.trim().startsWith("ck_");
+}
 
 export function getComposioApiKey(overrideKey?: string): string {
   const cleanOverride = overrideKey?.trim();
@@ -21,7 +26,71 @@ export function isComposioEnvConfigured(): boolean {
 
 export function sanitizeComposioError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  return raw.replace(/(comp_[a-zA-Z0-9_-]+|ak_[a-zA-Z0-9_-]+)/g, "[REDACTADO]").slice(0, 260);
+  return raw.replace(/(comp_[a-zA-Z0-9_-]+|ak_[a-zA-Z0-9_-]+|ck_[a-zA-Z0-9_-]+)/g, "[REDACTADO]").slice(0, 260);
+}
+
+/**
+ * Valida una clave consumer/connect de Composio (prefijo ck_)
+ * contra el servidor MCP oficial https://connect.composio.dev/mcp.
+ */
+export async function verifyComposioMcpKey(apiKey: string): Promise<{
+  ok: true;
+  serverName: string;
+  serverVersion?: string;
+  mcpUrl: string;
+}> {
+  const res = await fetch(COMPOSIO_MCP_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "x-consumer-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2024-11-05",
+        capabilities: {},
+        clientInfo: { name: "localrank-crm", version: "2.0.0" },
+      },
+    }),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Composio MCP HTTP ${res.status}: ${body.slice(0, 200)}`);
+  }
+
+  const rawText = await res.text().catch(() => "");
+  let serverName = "Composio Connect MCP";
+  let serverVersion: string | undefined;
+
+  const jsonLine = rawText
+    .split(/\r?\n/)
+    .find((l) => l.startsWith("data:"))
+    ?.slice(5)
+    .trim() || rawText.trim();
+
+  try {
+    const parsed = JSON.parse(jsonLine) as {
+      result?: { serverInfo?: { name?: string; version?: string } };
+      error?: { message?: string };
+    };
+    if (parsed.error?.message) {
+      throw new Error(parsed.error.message);
+    }
+    if (parsed.result?.serverInfo?.name) serverName = parsed.result.serverInfo.name;
+    if (parsed.result?.serverInfo?.version) serverVersion = parsed.result.serverInfo.version;
+  } catch (err) {
+    if (err instanceof Error && err.message && !err.message.includes("JSON")) {
+      throw err;
+    }
+  }
+
+  return { ok: true, serverName, serverVersion, mcpUrl: COMPOSIO_MCP_URL };
 }
 
 async function composioFetch<T>(

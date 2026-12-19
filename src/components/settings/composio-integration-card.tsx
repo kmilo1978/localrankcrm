@@ -18,6 +18,9 @@ type ComposioStatus = {
   sdkInstalled: boolean;
   envConfigured: boolean;
   connected: boolean;
+  mode?: "mcp" | "api_v3" | "none";
+  mcpUrl?: string;
+  serverName?: string;
   userId?: string;
   accounts?: ConnectedAccount[];
   authConfigs?: AuthConfig[];
@@ -67,7 +70,11 @@ export function ComposioIntegrationCard() {
       const data = (await res.json()) as ComposioStatus;
       setStatus(data);
       if (data.ok && data.connected) {
-        setNotice("Clave válida verificada contra Composio. Para dejarla fija, agrégala como COMPOSIO_API_KEY en tu archivo .env.");
+        setNotice(
+          data.mode === "mcp"
+            ? "Clave MCP (ck_...) validada en vivo contra https://connect.composio.dev/mcp. Para dejarla fija, agrégala como COMPOSIO_API_KEY en Vercel o en tu archivo .env."
+            : "Clave API v3 válida verificada contra Composio. Para dejarla fija, agrégala como COMPOSIO_API_KEY en Vercel o en tu archivo .env."
+        );
       } else {
         setErrorMsg(data.error || "No se pudo validar la clave en Composio.");
       }
@@ -182,7 +189,9 @@ export function ComposioIntegrationCard() {
         <div className="grid grid-cols-1 gap-2 xl:grid-cols-3 text-xs">
           <div className="rounded border bg-muted/30 p-3">
             <p className="text-muted-foreground">Conector backend</p>
-            <p className="mt-1 font-semibold text-emerald-700">API REST v3 lista</p>
+            <p className="mt-1 font-semibold text-emerald-700">
+              {status?.mode === "mcp" ? "MCP Connect listo" : "MCP y API v3 listos"}
+            </p>
           </div>
           <div className="rounded border bg-muted/30 p-3">
             <p className="text-muted-foreground">COMPOSIO_API_KEY (.env)</p>
@@ -207,7 +216,7 @@ export function ComposioIntegrationCard() {
               type={showKey ? "text" : "password"}
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}
-              placeholder="ak_xxxxxxxxxxxxxxxx o comp_xxxxxxxxxxxxxxxx"
+              placeholder="ck_xxxxxxxxxxxxxxxx (MCP) o ak_xxxxxxxxxxxxxxxx (API v3)"
               className="flex-1 min-w-[200px] rounded-md border bg-background px-3 py-2 text-xs font-mono focus:border-brand focus:outline-none"
             />
             <button onClick={() => setShowKey(!showKey)} className="rounded-md border px-3 py-2 text-xs hover:bg-muted">
@@ -227,12 +236,12 @@ export function ComposioIntegrationCard() {
         </div>
 
         {notice && (
-          <div className="rounded border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+          <div className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
             {notice}
           </div>
         )}
         {errorMsg && (
-          <div className="rounded border border-red-200 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-800 dark:text-red-300">
+          <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900 break-words">
             {errorMsg}
           </div>
         )}
