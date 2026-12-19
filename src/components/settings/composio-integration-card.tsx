@@ -12,6 +12,7 @@ import {
 
 type ConnectedAccount = { id: string; toolkit: string; status: string };
 type AuthConfig = { id: string; name: string; toolkit: string };
+type McpTool = { name: string; description: string };
 
 type ComposioStatus = {
   ok: boolean;
@@ -21,6 +22,7 @@ type ComposioStatus = {
   mode?: "mcp" | "api_v3" | "none";
   mcpUrl?: string;
   serverName?: string;
+  mcpTools?: McpTool[];
   userId?: string;
   accounts?: ConnectedAccount[];
   authConfigs?: AuthConfig[];
@@ -139,6 +141,7 @@ export function ComposioIntegrationCard() {
 
   const accounts = status?.accounts || [];
   const authConfigs = status?.authConfigs || [];
+  const mcpTools = status?.mcpTools || [];
 
   return (
     <div className="rounded-lg border border-indigo-200 bg-card overflow-hidden">
@@ -243,6 +246,27 @@ export function ComposioIntegrationCard() {
         {errorMsg && (
           <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900 break-words">
             {errorMsg}
+          </div>
+        )}
+
+        {/* Herramientas MCP reales detectadas en Composio Connect */}
+        {mcpTools.length > 0 && (
+          <div className="space-y-2">
+            <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Herramientas MCP activas en tu cuenta ({mcpTools.length})
+            </h5>
+            <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+              {mcpTools.map((tool) => (
+                <div key={tool.name} className="rounded border bg-background p-2.5 text-xs">
+                  <p className="truncate font-mono font-semibold text-foreground">{tool.name}</p>
+                  {tool.description && (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                      {tool.description}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

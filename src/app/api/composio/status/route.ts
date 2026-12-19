@@ -7,6 +7,7 @@ import {
   isComposioEnvConfigured,
   listComposioAuthConfigs,
   listComposioConnectedAccounts,
+  listComposioMcpTools,
   sanitizeComposioError,
   verifyComposioMcpKey,
 } from "@/lib/composio";
@@ -31,9 +32,12 @@ async function inspectComposio(apiKeyOverride?: string) {
     };
   }
 
-  // Clave consumer/connect (prefijo ck_) → validar contra servidor MCP oficial
+  // Clave consumer/connect (prefijo ck_) → validar contra servidor MCP oficial y listar herramientas reales
   if (isComposioConsumerKey(apiKey)) {
-    const mcp = await verifyComposioMcpKey(apiKey);
+    const [mcp, mcpTools] = await Promise.all([
+      verifyComposioMcpKey(apiKey),
+      listComposioMcpTools(apiKey),
+    ]);
     return {
       ok: true,
       sdkInstalled: true,
@@ -42,10 +46,11 @@ async function inspectComposio(apiKeyOverride?: string) {
       mode: "mcp" as const,
       mcpUrl: mcp.mcpUrl,
       serverName: mcp.serverName,
+      mcpTools,
       userId,
       accounts: [] as { id: string; toolkit: string; status: string }[],
       authConfigs: [] as { id: string; name: string; toolkit: string }[],
-      message: `Conectado al MCP oficial de Composio (${mcp.mcpUrl}) con tu clave ck_.`,
+      message: `Conectado al MCP oficial de Composio (${mcpTools.length} herramienta(s) disponible(s)).`,
     };
   }
 

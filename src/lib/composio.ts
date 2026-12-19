@@ -93,6 +93,57 @@ export async function verifyComposioMcpKey(apiKey: string): Promise<{
   return { ok: true, serverName, serverVersion, mcpUrl: COMPOSIO_MCP_URL };
 }
 
+export type ComposioMcpTool = {
+  name: string;
+  description: string;
+};
+
+/**
+ * Consulta la lista real de herramientas MCP disponibles en Composio Connect (clave ck_).
+ */
+export async function listComposioMcpTools(apiKey: string): Promise<ComposioMcpTool[]> {
+  const res = await fetch(COMPOSIO_MCP_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "x-consumer-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/list",
+      params: {},
+    }),
+    cache: "no-store",
+  });
+
+  if (!res.ok) return [];
+
+  const rawText = await res.text().catch(() => "");
+  const jsonLine =
+    rawText
+      .split(/\r?\n/)
+      .find((l) => l.startsWith("data:"))
+      ?.slice(5)
+      .trim() || rawText.trim();
+
+  try {
+    const parsed = JSON.parse(jsonLine) as {
+      result?: { tools?: Array<{ name?: string; description?: string }> };
+    };
+    return (parsed.result?.tools || [])
+      .filter((t) => Boolean(t.name))
+      .slice(0, 60)
+      .map((t) => ({
+        name: String(t.name),
+        description: String(t.description || "").slice(0, 140),
+      }));
+  } catch {
+    return [];
+  }
+}
+
 async function composioFetch<T>(
   path: string,
   apiKey: string,
