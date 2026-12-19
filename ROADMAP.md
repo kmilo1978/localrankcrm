@@ -15,6 +15,13 @@
 - [x] Bloqueo rápido con huella / rostro (WebAuthn por dispositivo + PIN de respaldo)
 - [x] Módulo de Eventos / Ferias + campañas UTM + cálculo de CPL y ROI
 - [x] Escáner OCR real de tarjetas de papel (Tesseract.js en navegador) conectado a Contactos, Pipeline, duplicados y Eventos
+- [x] Dashboard Ejecutivo y Analytics 100% reales con gráficas SVG en vivo (embudo, temperatura, actividad, salud comercial, origen y asesores)
+- [x] Cotizador de Propuestas IA con logo, pie de página, catálogo de servicios/horas, descuento, Guardar en Propuestas y PDF limpio
+- [x] Motor de Scoring real con ranking en vivo por contacto usando Contactos, Pipeline y Propuestas
+- [x] Meeting Reminders con alerta sonora y popup fijo (reprogramación rápida + fecha/hora exacta)
+- [x] Prospección corregida sin datos demo (`Social Engagement`, `Lead Finder B2B`, `Enriquecimiento`, `Email Finder`, `Scout Scraper`)
+- [x] Acortador de URL con redirección pública real (`/s/[code]`) y conteo de clics en Supabase
+- [x] Menú principal reorganizado (*Centro de Ayuda* y *Auditoría* en Ajustes; módulos demo/inactivos fuera de la vista diaria)
 
 ## Pendiente para próximas sesiones
 

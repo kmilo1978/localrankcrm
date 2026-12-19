@@ -3,8 +3,22 @@
 import { useState, useEffect } from "react";
 import { Sparkles, X } from "lucide-react";
 
-const CURRENT_VERSION = "2.6.0";
+const CURRENT_VERSION = "2.7.0";
 const UPDATES = [
+  {
+    version: "2.7.0",
+    date: "19 Dic 2026",
+    title: "Dashboard & Analytics reales + Cotizador pro + Scoring real + Alerta de reuniones + Prospección al 100%",
+    highlights: [
+      "Dashboard Ejecutivo y Analytics 100% reales con gráficas en vivo (embudo, temperatura, actividad 7 días, salud comercial, origen y asesores)",
+      "Cotizador IA: catálogo de servicios (fijo o por hora), descuento, logo, pie de página, Guardar en Propuestas e Imprimir / PDF limpio",
+      "Motor de Scoring real con ranking en vivo y reglas por etiqueta o palabra clave",
+      "Meeting Reminders: alerta con sonido y ventana fija que no se cierra sola, con reprogramación rápida",
+      "Prospección real sin datos inventados: Social Engagement, Lead Finder B2B, Enriquecimiento, Email Finder y Scout Scraper",
+      "Acortador de URL real (/s/codigo) con redirección pública y conteo de clics",
+      "Menú despejado: Centro de Ayuda y Auditoría movidos a Ajustes; pantallas demo o inactivas ocultas",
+    ],
+  },
   {
     version: "2.6.0",
     date: "19 Dic 2026",
