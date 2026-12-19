@@ -130,17 +130,17 @@ export default function TasksPage() {
   const inProgressCount = tasks.filter((t) => t.status === "in_progress").length;
 
   return (
-    <div className="h-full overflow-y-auto p-6">
+    <div className="h-full overflow-y-auto p-4 md:p-6 pb-24 md:pb-6">
       <div className="mx-auto max-w-5xl">
         <div className="mb-6 flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-2xl font-bold">Tareas</h1>
             <p className="text-sm text-muted-foreground">{pendingCount} pendientes · {inProgressCount} en progreso</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ViewToggle current={view} onChange={setView} views={["list", "board", "calendar", "grid"]} />
-            <button onClick={pasteTask} className="flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50" title="Pegar tarea"><ClipboardCopy className="h-3.5 w-3.5" />Pegar</button>
-            <button onClick={() => { resetForm(); setShowForm(!showForm); }} className="flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Plus className="h-4 w-4" />Nueva tarea</button>
+            <button onClick={pasteTask} className="flex items-center gap-1 whitespace-nowrap rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50" title="Pegar tarea"><ClipboardCopy className="h-3.5 w-3.5" />Pegar</button>
+            <button onClick={() => { resetForm(); setShowForm(!showForm); }} className="flex items-center gap-2 whitespace-nowrap rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Plus className="h-4 w-4" />Nueva tarea</button>
           </div>
         </div>
 
@@ -183,12 +183,12 @@ export default function TasksPage() {
                   <button onClick={() => toggleStatus(task.id)} title="Cambiar estado">
                     <StatusIcon className={`mt-0.5 h-5 w-5 shrink-0 ${task.status === "completed" ? "text-green-500" : task.status === "in_progress" ? "text-brand" : "text-muted-foreground"}`} />
                   </button>
-                  <div className="flex-1 cursor-pointer" onClick={() => openEdit(task)}>
-                    <div className="flex items-center gap-2">
-                      <h4 className={`text-sm font-medium ${task.status === "completed" ? "line-through" : ""}`}>{task.title}</h4>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${PRIORITY_STYLES[task.priority]}`}>{PRIORITY_LABELS[task.priority]}</span>
+                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => openEdit(task)}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className={`text-sm font-medium break-words ${task.status === "completed" ? "line-through" : ""}`}>{task.title}</h4>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium shrink-0 ${PRIORITY_STYLES[task.priority]}`}>{PRIORITY_LABELS[task.priority]}</span>
                     </div>
-                    {task.description && <p className="mt-0.5 text-xs text-muted-foreground">{task.description}</p>}
+                    {task.description && <p className="mt-0.5 text-xs text-muted-foreground break-words">{task.description}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                       {task.dueDate && <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{task.dueDate}</span>}
                       {task.category && <span className="flex items-center gap-1"><Tag className="h-3 w-3" />{task.category}</span>}
@@ -196,7 +196,7 @@ export default function TasksPage() {
                       {task.relatedTo && <span className="text-brand">{task.relatedTo}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex shrink-0 items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                     <button onClick={() => openEdit(task)} className="rounded p-1 hover:bg-blue-50 text-muted-foreground hover:text-brand" title="Editar"><Edit3 className="h-3.5 w-3.5" /></button>
                     <button onClick={() => duplicateTask(task)} className="rounded p-1 hover:bg-gray-100 text-muted-foreground hover:text-gray-700" title="Duplicar"><ClipboardCopy className="h-3.5 w-3.5" /></button>
                     <button onClick={() => copyTask(task)} className="rounded p-1 hover:bg-gray-100 text-muted-foreground hover:text-gray-700" title="Copiar JSON"><Tag className="h-3.5 w-3.5" /></button>
@@ -353,7 +353,7 @@ export default function TasksPage() {
       )}
 
       {/* Toast */}
-      {toast && <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">{toast}</div>}
+      {toast && <div className="fixed bottom-24 md:bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">{toast}</div>}
     </div>
   );
 }

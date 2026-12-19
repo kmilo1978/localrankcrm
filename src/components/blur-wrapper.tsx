@@ -148,7 +148,7 @@ export function BlurWrapper({ children }: { children: React.ReactNode }) {
     <div className="relative h-full">
       {children}
       {moduleId !== "inbox" && (
-        <button onClick={toggle} className="fixed bottom-20 right-4 z-30 flex h-8 w-8 items-center justify-center rounded-full bg-gray-800/70 text-white shadow hover:bg-gray-900 transition-colors md:right-20" title="Activar blur" aria-label="Activar modo privacidad">
+        <button onClick={toggle} className="fixed bottom-36 right-4 z-30 flex h-9 w-9 items-center justify-center rounded-full bg-gray-800/80 text-white shadow hover:bg-gray-900 transition-colors md:bottom-20 md:right-20 md:h-8 md:w-8" title="Activar blur" aria-label="Activar modo privacidad">
           <EyeOff className="h-3.5 w-3.5" />
         </button>
       )}

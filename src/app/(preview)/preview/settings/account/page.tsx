@@ -15,13 +15,58 @@ export default function AccountSettingsPage() {
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const data = JSON.parse(ev.target?.result as string);
-        Object.entries(data).forEach(([key, value]) => {
-          if (key.startsWith("localrank_")) localStorage.setItem(key, JSON.stringify(value));
-        });
-        setImportStatus(`✅ Backup restaurado (${Object.keys(data).length} elementos)`);
-        setTimeout(() => { setImportStatus(""); window.location.reload(); }, 2000);
-      } catch { setImportStatus("❌ Archivo inválido. Debe ser un backup JSON de LocalRank CRM."); setTimeout(() => setImportStatus(""), 3000); }
+        const data = JSON.parse(ev.target?.result as string) as Record<string, unknown>;
+        const entries = Object.entries(data).filter(([key]) =>
+          key.startsWith("localrank_") || key === "module_blur_config" || key === "extension_leads" || key === "pipeline_leads"
+        );
+        let imported = 0;
+        const skippedQuota: string[] = [];
+
+        for (const [key, value] of entries) {
+          try {
+            localStorage.setItem(key, JSON.stringify(value));
+            imported += 1;
+          } catch (quotaErr) {
+            if (key.includes("projects_v3") && Array.isArray(value)) {
+              try {
+                const slim = value.map((proj) => {
+                  if (!proj || typeof proj !== "object") return proj;
+                  const p = proj as Record<string, unknown>;
+                  if (!Array.isArray(p.files)) return p;
+                  return {
+                    ...p,
+                    files: p.files.map((f) => {
+                      if (!f || typeof f !== "object") return f;
+                      const fileObj = f as Record<string, unknown>;
+                      return { ...fileObj, dataUrl: "", data: "", content: "" };
+                    }),
+                  };
+                });
+                localStorage.setItem(key, JSON.stringify(slim));
+                imported += 1;
+                skippedQuota.push(`${key} (sin adjuntos pesados)`);
+                continue;
+              } catch {
+                // fallback al reporte de cuota
+              }
+            }
+            console.warn("[backup] quota exceeded for", key, quotaErr);
+            skippedQuota.push(key);
+          }
+        }
+
+        if (skippedQuota.length > 0) {
+          setImportStatus(
+            `Backup restaurado parcialmente (${imported} claves). Se aligeraron o omitieron por límite de espacio del navegador: ${skippedQuota.join(", ")}.`
+          );
+        } else {
+          setImportStatus(`Backup restaurado correctamente (${imported} claves).`);
+        }
+        setTimeout(() => { setImportStatus(""); window.location.reload(); }, 2600);
+      } catch {
+        setImportStatus("Archivo inválido. Debe ser un backup JSON válido de LocalRank CRM.");
+        setTimeout(() => setImportStatus(""), 4000);
+      }
     };
     reader.readAsText(file);
     e.target.value = "";

@@ -97,6 +97,7 @@ Cuando el usuario te PIDA ejecutar una o varias acciones (crear, guardar, agrega
 • Completar tarea: {"type":"complete_task","title":"parte del título"}
 • Crear nota: {"type":"create_note","title":"...","content":"...","tags":["..."],"pinned":false}
 • Crear recordatorio: {"type":"create_reminder","title":"...","description":"...","dateTime":"YYYY-MM-DDTHH:mm"}
+• Reservar / agendar reunión en el calendario: {"type":"create_appointment","title":"...","date":"YYYY-MM-DD","time":"HH:mm","duration":"45min","contact":"...","notes":"..."}
 • Crear lead: {"type":"create_lead","name":"...","company":"...","value":"$X"}
 • Crear compañía: {"type":"create_company","name":"...","industry":"...","phone":"...","website":"...","city":"..."}
 • Crear etiqueta: {"type":"create_tag","name":"...","color":"#3b82f6","description":"..."}
@@ -106,7 +107,7 @@ Cuando el usuario te PIDA ejecutar una o varias acciones (crear, guardar, agrega
 • Agregar nota interna privada a un chat: {"type":"add_internal_note","contactName":"...","text":"..."}
 • Crear regla de asignación automática: {"type":"create_routing_rule","name":"...","field":"canal|prioridad|etiqueta|fuente","condition":"es igual a|contiene","value":"...","method":"round_robin|least_loaded|specific","assignTo":"Equipo completo|nombre","team":"Ventas|Soporte"}
 • Actualizar política SLA: {"type":"update_sla_policy","priority":"low|normal|high|urgent","firstResponseMinutes":15,"resolutionMinutes":120,"enabled":true}
-• Ir a una pantalla del CRM: {"type":"navigate","route":"dashboard|inbox|omnichannel|macros|support-settings|help-center|routing|audit|labels|integrations|contacts|companies|pipeline|tasks|notes|reminders|calendar|analytics"}
+• Ir a una pantalla del CRM: {"type":"navigate","route":"dashboard|inbox|omnichannel|macros|support-settings|help-center|routing|audit|labels|integrations|contacts|companies|pipeline|tasks|notes|reminders|calendar|networking|analytics"}
 
 REGLAS DE ACCIONES:
 - Solo ejecuta acciones si el usuario EXPLÍCITAMENTE lo pide (crear, guardar, agregar, anotar, cambiar, resolver, posponer, asignar, completar, archivar, abrir, llévame, ir a, muéstrame).

@@ -623,3 +623,22 @@ export const supportAuditLog = pgTable(
   },
   (t) => [index("support_audit_org_idx").on(t.organizationId, t.createdAt)]
 );
+
+/* ============================================================
+ * Sincronización en la nube PC <-> Móvil (Supabase)
+ * ============================================================ */
+
+export const crmSyncSnapshot = pgTable(
+  "crm_sync_snapshot",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    payload: jsonb("payload").notNull().default({}),
+    sizeBytes: integer("size_bytes").notNull().default(0),
+    updatedBy: text("updated_by").notNull().default("web"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("crm_sync_snapshot_org_uq").on(t.organizationId)]
+);

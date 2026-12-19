@@ -15,7 +15,7 @@ export default function AppLayout({
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <AppNav branding={DEFAULT_BRANDING} userName="Admin" role="owner" />
-      <main className="min-w-0 flex-1 overflow-y-auto pt-14 pb-16 md:pt-0 md:pb-0"><BlurWrapper>{children}</BlurWrapper></main>
+      <main className="min-w-0 flex-1 overflow-y-auto pb-16 md:pb-0"><BlurWrapper>{children}</BlurWrapper></main>
       <PwaProvider />
       <MobileBottomNav />
       <UpdateBanner />

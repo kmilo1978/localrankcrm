@@ -37,6 +37,7 @@ import {
   Menu,
   MessageSquare,
   Pin,
+  QrCode,
   Search,
   Send,
   Settings,
@@ -59,6 +60,7 @@ import { signOut } from "@/lib/auth/client";
 import { getActiveWorkspaceId, loadFromStorage } from "@/lib/local-storage";
 import { useEvents } from "@/components/use-events";
 import { PwaInstallButton } from "@/components/pwa-provider";
+import { CloudSyncStatus } from "@/components/cloud-sync";
 
 // Navigation organized by categories (as per architecture)
 type NavItem = { href: string; label: string; icon: typeof LayoutDashboard; badge?: boolean | string };
@@ -78,6 +80,9 @@ const NAV_CATEGORIES: NavCategory[] = [
     { href: "/forms", label: "Formularios", icon: ClipboardList },
     { href: "/import", label: "Importar", icon: Database },
     { href: "/suppliers", label: "Proveedores", icon: Building2 },
+  ]},
+  { label: "Networking IA", items: [
+    { href: "/networking", label: "Tarjetas y QR", icon: QrCode },
   ]},
   { label: "CRM & Ventas", items: [
     { href: "/contacts", label: "Contactos", icon: Users },
@@ -209,14 +214,7 @@ export function AppNav({
 
   return (
     <>
-      {/* Mobile hamburger button */}
-      <button
-        onClick={() => setMobileOpen(true)}
-        className="fixed left-3 top-3 z-50 flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--sidebar-bg)] text-white shadow-lg md:hidden"
-        aria-label="Abrir menú"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
+      {/* Mobile menu is opened from the bottom nav "Más" button (no floating button covering titles) */}
 
       {/* Overlay for mobile */}
       {mobileOpen && (
@@ -300,7 +298,8 @@ export function AppNav({
 
       {/* Help & Support */}
       <div className="mb-1 space-y-0.5 border-t border-white/10 pt-2">
-        <div className="mb-1">
+        <div className="mb-1 space-y-1">
+          <CloudSyncStatus />
           <PwaInstallButton />
         </div>
         <Link href={`${prefix}/docs`} className={cn("flex items-center gap-[10px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors", pathname === `${prefix}/docs` || pathname === "/docs" ? "bg-[var(--sidebar-active)] text-[var(--sidebar-active-text)]" : "text-white/50 hover:text-white/80 hover:bg-white/5")}>

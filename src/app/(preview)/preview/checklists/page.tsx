@@ -207,7 +207,7 @@ export default function ChecklistsPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4 md:p-6">
+    <div className="h-full overflow-y-auto p-4 md:p-6 pb-24 md:pb-6">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
@@ -243,14 +243,14 @@ export default function ChecklistsPage() {
             const total = cl.items.length;
             const pct = total > 0 ? Math.round(done / total * 100) : 0;
             return (
-              <div key={cl.id} className={`rounded-lg border bg-white p-4 ${cl.locked ? "border-amber-200 bg-amber-50/30" : ""}`}>
+              <div key={cl.id} className={`rounded-lg border bg-white p-4 overflow-hidden ${cl.locked ? "border-amber-200 bg-amber-50/30" : ""}`}>
                 {/* Card header */}
-                <div className="flex items-start justify-between mb-2">
-                  <div>
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-2">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold">{cl.title}</h3>
-                      {cl.pinned && <Pin className="h-3 w-3 text-brand" />}
-                      {cl.locked && <Lock className="h-3 w-3 text-amber-600" />}
+                      <h3 className="text-sm font-bold break-words">{cl.title}</h3>
+                      {cl.pinned && <Pin className="h-3 w-3 text-brand shrink-0" />}
+                      {cl.locked && <Lock className="h-3 w-3 text-amber-600 shrink-0" />}
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                       {cl.client && <span className="text-[10px] text-green-700 bg-green-50 border border-green-200 rounded-full px-2 py-0.5">{cl.client}</span>}
@@ -259,7 +259,7 @@ export default function ChecklistsPage() {
                       {(cl.tags || []).map(t => <span key={t} className="rounded-full px-1.5 py-0.5 text-[9px] font-medium text-white" style={{ backgroundColor: getTagColor(t) }}>{t}</span>)}
                     </div>
                   </div>
-                  <div className="flex gap-0.5">
+                  <div className="flex flex-wrap gap-0.5 shrink-0">
                     <button onClick={() => moveListUp(cl.id)} className="rounded p-1 text-muted-foreground hover:text-brand hover:bg-gray-50" title="Subir"><ChevronUp className="h-3 w-3" /></button>
                     <button onClick={() => moveListDown(cl.id)} className="rounded p-1 text-muted-foreground hover:text-brand hover:bg-gray-50" title="Bajar"><ChevronDown className="h-3 w-3" /></button>
                     <button onClick={() => togglePin(cl.id)} className={`rounded p-1 hover:bg-gray-50 ${cl.pinned ? "text-brand" : "text-muted-foreground hover:text-brand"}`} title={cl.pinned ? "Desfijar" : "Fijar"}><Pin className="h-3 w-3" /></button>
@@ -282,14 +282,14 @@ export default function ChecklistsPage() {
                 {/* Items */}
                 <div className="space-y-0.5 max-h-64 overflow-y-auto mb-3">
                   {cl.items.map(item => (
-                    <div key={item.id} className="group flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-gray-50">
-                      <div className="flex flex-col opacity-0 group-hover:opacity-100">
+                    <div key={item.id} className="group flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-gray-50 min-w-0">
+                      <div className="hidden sm:flex flex-col opacity-0 group-hover:opacity-100 shrink-0">
                         <button onClick={() => moveItemUp(cl.id, item.id)} className="text-muted-foreground hover:text-brand"><ChevronUp className="h-2.5 w-2.5" /></button>
                         <button onClick={() => moveItemDown(cl.id, item.id)} className="text-muted-foreground hover:text-brand"><ChevronDown className="h-2.5 w-2.5" /></button>
                       </div>
                       <input type="checkbox" checked={item.done} onChange={() => toggleItem(cl.id, item.id)} className="h-3.5 w-3.5 accent-[var(--accent)] shrink-0" />
-                      <input value={item.text} onChange={(e) => editItemText(cl.id, item.id, e.target.value)} readOnly={cl.locked} className={`flex-1 text-xs bg-transparent border-0 p-0 focus:outline-none focus:ring-0 ${item.done ? "line-through text-muted-foreground" : ""} ${cl.locked ? "cursor-not-allowed" : ""}`} />
-                      <button onClick={() => deleteItem(cl.id, item.id)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 shrink-0"><Trash2 className="h-2.5 w-2.5" /></button>
+                      <input value={item.text} onChange={(e) => editItemText(cl.id, item.id, e.target.value)} readOnly={cl.locked} className={`flex-1 min-w-0 text-xs bg-transparent border-0 p-0 focus:outline-none focus:ring-0 ${item.done ? "line-through text-muted-foreground" : ""} ${cl.locked ? "cursor-not-allowed" : ""}`} />
+                      <button onClick={() => deleteItem(cl.id, item.id)} className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-muted-foreground hover:text-red-500 shrink-0"><Trash2 className="h-3 w-3 sm:h-2.5 sm:w-2.5" /></button>
                     </div>
                   ))}
                 </div>

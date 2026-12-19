@@ -5,6 +5,7 @@ import { Archive, ArchiveRestore, AlertCircle, ArrowRightLeft, Bell, ChevronDown
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { pushUndo } from "@/lib/undo-store";
 import { openImagePicker } from "@/lib/image-upload";
+import { MeetingRecorder } from "@/components/meeting-recorder";
 
 type CustomField = { id: string; label: string; value: string };
 type ContactNote = { id: string; content: string; createdAt: string };
@@ -260,7 +261,7 @@ export default function ContactsPreviewPage() {
         </div>
       </header>
 
-      <div className="p-6">
+      <div className="p-4 sm:p-6 pb-24 md:pb-6">
         {/* Bulk action bar when archived view with selections */}
         {showArchived && (
           <div className="mb-4 flex items-center gap-3 rounded-lg border bg-blue-50 px-4 py-2">
@@ -351,46 +352,52 @@ export default function ContactsPreviewPage() {
               return (
                 <div key={contact.id} className="rounded-lg border bg-white overflow-hidden">
                   {/* Row */}
-                  <div className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50/50" onClick={() => setExpanded(isExpanded ? null : contact.id)}>
-                    {showArchived && (
-                      <input type="checkbox" checked={selected.has(contact.id)} onChange={(e) => { e.stopPropagation(); toggleSelect(contact.id); }} onClick={(e) => e.stopPropagation()} className="accent-[var(--accent)] shrink-0" />
-                    )}
-                    {isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
-                    {contact.image ? (
-                      <img src={contact.image} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover border" />
-                    ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
-                        {contact.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                  <div className="px-3 sm:px-4 py-3 cursor-pointer hover:bg-gray-50/50 space-y-2" onClick={() => setExpanded(isExpanded ? null : contact.id)}>
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      {showArchived && (
+                        <input type="checkbox" checked={selected.has(contact.id)} onChange={(e) => { e.stopPropagation(); toggleSelect(contact.id); }} onClick={(e) => e.stopPropagation()} className="accent-[var(--accent)] shrink-0" />
+                      )}
+                      {isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
+                      {contact.image ? (
+                        <img src={contact.image} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover border" />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
+                          {contact.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{contact.name}</p>
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground min-w-0">
+                          {contact.role && <span className="truncate">{contact.role}</span>}
+                          {contact.company && <span className="truncate">{contact.company}</span>}
+                          {contact.phone && <span className="hidden md:flex items-center gap-0.5 shrink-0"><Phone className="h-3 w-3" />{contact.phone}</span>}
+                          {contact.email && <span className="hidden md:flex items-center gap-0.5 truncate"><Mail className="h-3 w-3" />{contact.email}</span>}
+                        </div>
                       </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium truncate">{contact.name}</span>
-                        {contact.role && <span className="text-xs text-muted-foreground">· {contact.role}</span>}
-                        {contact.archived && <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-muted-foreground">Archivado</span>}
-                        {(contact.tags ?? []).map(tag => (
-                          <span key={tag} className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-medium text-brand-text">{tag}</span>
+                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                        {pendingRem > 0 && <span className="flex items-center gap-0.5 text-xs text-amber-600"><Bell className="h-3 w-3" />{pendingRem}</span>}
+                        {contact.notes.length > 0 && <span className="flex items-center gap-0.5 text-xs text-muted-foreground"><StickyNote className="h-3 w-3" />{contact.notes.length}</span>}
+                        <button onClick={(e) => { e.stopPropagation(); transferToProspection(contact); }} className="rounded p-1.5 hover:bg-blue-50 text-muted-foreground hover:text-brand" title="Transferir a Prospección" aria-label="Transferir a Prospección">
+                          <ArrowRightLeft className="h-4 w-4" />
+                        </button>
+                        <button onClick={(e) => { e.stopPropagation(); toggleArchive(contact.id); }} className="rounded p-1.5 hover:bg-gray-100 text-muted-foreground" title={contact.archived ? "Desarchivar" : "Archivar"} aria-label={contact.archived ? "Desarchivar" : "Archivar"}>
+                          {contact.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                        </button>
+                        <button onClick={(e) => { e.stopPropagation(); handleDelete(contact.id); }} className="rounded p-1.5 hover:bg-red-50 text-muted-foreground hover:text-red-500" title="Eliminar" aria-label="Eliminar">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                    {(contact.archived || (contact.tags ?? []).length > 0) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pl-6 sm:pl-[68px]">
+                        {contact.archived && <span className="rounded bg-gray-100 px-2 py-0.5 text-[10px] text-muted-foreground">Archivado</span>}
+                        {(contact.tags ?? []).map((tag) => (
+                          <span key={tag} className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-text whitespace-nowrap">
+                            {tag}
+                          </span>
                         ))}
                       </div>
-                      <div className="flex items-center gap-2 md:gap-3 text-[10px] md:text-xs text-muted-foreground flex-wrap">
-                        {contact.company && <span className="truncate max-w-[120px] md:max-w-none">{contact.company}</span>}
-                        {contact.phone && <span className="flex items-center gap-0.5 hidden md:flex"><Phone className="h-3 w-3" />{contact.phone}</span>}
-                        {contact.email && <span className="flex items-center gap-0.5 hidden md:flex"><Mail className="h-3 w-3" />{contact.email}</span>}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {pendingRem > 0 && <span className="flex items-center gap-0.5 text-xs text-amber-600"><Bell className="h-3 w-3" />{pendingRem}</span>}
-                      {contact.notes.length > 0 && <span className="flex items-center gap-0.5 text-xs text-muted-foreground"><StickyNote className="h-3 w-3" />{contact.notes.length}</span>}
-                      <button onClick={(e) => { e.stopPropagation(); transferToProspection(contact); }} className="rounded p-1 hover:bg-blue-50 text-muted-foreground hover:text-brand" title="Transferir a Prospección">
-                        <ArrowRightLeft className="h-4 w-4" />
-                      </button>
-                      <button onClick={(e) => { e.stopPropagation(); toggleArchive(contact.id); }} className="rounded p-1 hover:bg-gray-100 text-muted-foreground" title={contact.archived ? "Desarchivar" : "Archivar"}>
-                        {contact.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                      </button>
-                      <button onClick={(e) => { e.stopPropagation(); handleDelete(contact.id); }} className="rounded p-1 hover:bg-red-50 text-muted-foreground hover:text-red-500" title="Eliminar">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    )}
                   </div>
 
                   {/* Expanded detail */}
@@ -435,6 +442,25 @@ export default function ContactsPreviewPage() {
                           />
                         </div>
                       </div>
+                      {/* Live meeting recorder + AI summary */}
+                      <MeetingRecorder
+                        contactName={contact.name}
+                        companyName={contact.company}
+                        onSaveSummary={(formattedNote) => {
+                          const newNote: ContactNote = {
+                            id: generateId(),
+                            content: formattedNote,
+                            createdAt: new Date().toISOString().split("T")[0]!,
+                          };
+                          save(
+                            contacts.map((c) =>
+                              c.id === contact.id
+                                ? { ...c, notes: [newNote, ...(c.notes || [])] }
+                                : c
+                            )
+                          );
+                        }}
+                      />
                       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                         {/* Custom Fields */}
                         <div>
@@ -461,11 +487,11 @@ export default function ContactsPreviewPage() {
                         <div>
                           <h4 className="mb-2 text-xs font-semibold uppercase text-muted-foreground flex items-center gap-1"><StickyNote className="h-3 w-3" />Notas</h4>
                           {contact.notes.length > 0 && (
-                            <div className="mb-2 max-h-32 space-y-1 overflow-y-auto">
+                            <div className="mb-2 max-h-48 space-y-1.5 overflow-y-auto">
                               {contact.notes.map((n) => (
-                                <div key={n.id} className="group flex gap-1 rounded bg-gray-50 p-1.5 text-xs">
-                                  <div className="flex-1"><p>{n.content}</p><span className="text-muted-foreground">{n.createdAt}</span></div>
-                                  <button onClick={() => removeNote(contact.id, n.id)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 shrink-0"><X className="h-3 w-3" /></button>
+                                <div key={n.id} className="group flex gap-1 rounded bg-gray-50 p-2 text-xs">
+                                  <div className="flex-1 min-w-0"><p className="whitespace-pre-wrap break-words">{n.content}</p><span className="text-muted-foreground">{n.createdAt}</span></div>
+                                  <button onClick={() => removeNote(contact.id, n.id)} className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-muted-foreground hover:text-red-500 shrink-0"><X className="h-3 w-3" /></button>
                                 </div>
                               ))}
                             </div>
@@ -575,7 +601,7 @@ export default function ContactsPreviewPage() {
       )}
 
       {/* Floating add button (always visible) */}
-      <button onClick={() => { setShowForm(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="fixed bottom-16 right-6 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-lg hover:bg-brand-hover hover:scale-105 transition-transform" title="Agregar contacto">
+      <button onClick={() => { setShowForm(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="hidden md:flex fixed bottom-20 right-6 z-30 h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-lg hover:bg-brand-hover hover:scale-105 transition-transform" title="Agregar contacto" aria-label="Agregar contacto">
         <Plus className="h-5 w-5" />
       </button>
 

@@ -1,0 +1,1234 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Check,
+  Copy,
+  CreditCard,
+  Download,
+  ExternalLink,
+  ImagePlus,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  Users,
+  X,
+} from "lucide-react";
+import { generateId } from "@/lib/local-storage";
+import {
+  DEFAULT_CONSENT_TEXT,
+  QR_PRESET_BG_COLORS,
+  QR_PRESET_FG_COLORS,
+  TEMPLATE_LABELS,
+  buildCardUrl,
+  buildQrRedirectUrl,
+  buildVCard,
+  compressImageFile,
+  loadDigitalCards,
+  loadDynamicQrs,
+  loadNetworkingCaptures,
+  saveDigitalCards,
+  saveDynamicQrs,
+  slugify,
+  type CardTemplate,
+  type DigitalCard,
+  type DynamicQrCode,
+  type NetworkingCapture,
+  type QrTargetType,
+} from "@/lib/networking-store";
+import { QrCodeView } from "@/components/qr-code-view";
+import { PhoneCodeInput } from "@/components/phone-code-input";
+
+type Tab = "cards" | "qrs" | "captures";
+
+export default function NetworkingPage() {
+  const [tab, setTab] = useState<Tab>("cards");
+  const [cards, setCards] = useState<DigitalCard[]>([]);
+  const [qrs, setQrs] = useState<DynamicQrCode[]>([]);
+  const [captures, setCaptures] = useState<NetworkingCapture[]>([]);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [showNewQr, setShowNewQr] = useState(false);
+  const [editingQrId, setEditingQrId] = useState<string | null>(null);
+  const [toast, setToast] = useState("");
+  const [origin, setOrigin] = useState("");
+  const [servicesDraft, setServicesDraft] = useState("");
+
+  const [qrForm, setQrForm] = useState<{
+    label: string;
+    code: string;
+    type: QrTargetType;
+    targetId: string;
+    destinationUrl: string;
+    utmSource: string;
+    utmMedium: string;
+    utmCampaign: string;
+    fgColor: string;
+    bgColor: string;
+    logoUrl: string;
+  }>({
+    label: "",
+    code: "",
+    type: "card",
+    targetId: "",
+    destinationUrl: "",
+    utmSource: "qr",
+    utmMedium: "networking",
+    utmCampaign: "",
+    fgColor: "#00288e",
+    bgColor: "#ffffff",
+    logoUrl: "",
+  });
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    const loadedCards = loadDigitalCards();
+    const loadedQrs = loadDynamicQrs();
+    const loadedCaptures = loadNetworkingCaptures();
+    setCards(loadedCards);
+    setQrs(loadedQrs);
+    setCaptures(loadedCaptures);
+    // Persist starter card/QR once so Supabase sync picks them up automatically
+    saveDigitalCards(loadedCards);
+    saveDynamicQrs(loadedQrs);
+  }, []);
+
+  function notify(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2500);
+  }
+
+  function updateCards(next: DigitalCard[]) {
+    setCards(next);
+    saveDigitalCards(next);
+  }
+
+  function updateQrs(next: DynamicQrCode[]) {
+    setQrs(next);
+    saveDynamicQrs(next);
+  }
+
+  const selectedCard = cards.find((c) => c.id === selectedCardId) || null;
+
+  useEffect(() => {
+    if (selectedCard) {
+      setServicesDraft((selectedCard.services || []).join(", "));
+    }
+  }, [selectedCardId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function createCard() {
+    const num = cards.length + 1;
+    const slug = slugify(`tarjeta-${num}-${Date.now().toString(36).slice(-3)}`);
+    const newCard: DigitalCard = {
+      id: generateId(),
+      slug,
+      active: true,
+      template: "marca",
+      primaryColor: "#00288e",
+      name: `Nueva Tarjeta ${num}`,
+      role: "Asesor Comercial",
+      company: "LocalRank",
+      bio: "",
+      phone: "",
+      whatsapp: "",
+      email: "",
+      website: "",
+      location: "",
+      bookingUrl: "",
+      services: [],
+      socialLinks: {},
+      consentText: DEFAULT_CONSENT_TEXT,
+      views: 0,
+      vcardDownloads: 0,
+      leadsCaptured: 0,
+      createdAt: new Date().toISOString().split("T")[0]!,
+      updatedAt: new Date().toISOString(),
+    };
+    const next = [newCard, ...cards];
+    updateCards(next);
+    setSelectedCardId(newCard.id);
+    notify("Tarjeta creada. Edítala y guarda cambios.");
+  }
+
+  function patchCard(id: string, patch: Partial<DigitalCard>) {
+    const next = cards.map((c) =>
+      c.id === id ? { ...c, ...patch, updatedAt: new Date().toISOString() } : c
+    );
+    updateCards(next);
+  }
+
+  function deleteCard(id: string) {
+    if (!confirm("¿Eliminar esta tarjeta digital?")) return;
+    const next = cards.filter((c) => c.id !== id);
+    updateCards(next);
+    if (selectedCardId === id) setSelectedCardId(null);
+    notify("Tarjeta eliminada");
+  }
+
+  function downloadVCardFile(card: DigitalCard) {
+    const vcf = buildVCard(card);
+    const blob = new Blob([vcf], { type: "text/vcard;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slugify(card.name || card.slug) || "contacto"}.vcf`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function copyText(text: string, label: string) {
+    navigator.clipboard.writeText(text).then(() => notify(`${label} copiado`));
+  }
+
+  function openNewQrForm() {
+    setEditingQrId(null);
+    const defaultSlug = cards[0]?.slug || "localrank";
+    setQrForm({
+      label: "",
+      code: "",
+      type: "card",
+      targetId: defaultSlug,
+      destinationUrl: `/c/${defaultSlug}?src=qr`,
+      utmSource: "qr",
+      utmMedium: "networking",
+      utmCampaign: "",
+      fgColor: "#00288e",
+      bgColor: "#ffffff",
+      logoUrl: "",
+    });
+    setShowNewQr(true);
+  }
+
+  function openEditQrForm(qr: DynamicQrCode) {
+    setEditingQrId(qr.id);
+    setQrForm({
+      label: qr.label,
+      code: qr.code,
+      type: qr.type,
+      targetId: qr.targetId || "",
+      destinationUrl: qr.destinationUrl,
+      utmSource: qr.utmSource || "qr",
+      utmMedium: qr.utmMedium || "networking",
+      utmCampaign: qr.utmCampaign || "",
+      fgColor: qr.fgColor || "#00288e",
+      bgColor: qr.bgColor || "#ffffff",
+      logoUrl: qr.logoUrl || "",
+    });
+    setShowNewQr(true);
+  }
+
+  async function handleCardImageUpload(
+    cardId: string,
+    field: "photoUrl" | "logoUrl",
+    file: File
+  ) {
+    try {
+      const isLogo = field === "logoUrl";
+      const dataUrl = await compressImageFile(
+        file,
+        isLogo ? 400 : 500,
+        isLogo ? 160 : 500,
+        isLogo
+      );
+      patchCard(cardId, { [field]: dataUrl });
+      notify(isLogo ? "Logo cargado" : "Foto de perfil cargada");
+    } catch {
+      notify("No se pudo cargar la imagen. Usa JPG, PNG o WebP.");
+    }
+  }
+
+  async function handleQrLogoUpload(file: File) {
+    try {
+      const dataUrl = await compressImageFile(file, 300, 300, true);
+      setQrForm((prev) => ({ ...prev, logoUrl: dataUrl }));
+      notify("Imagen del QR cargada");
+    } catch {
+      notify("No se pudo cargar la imagen. Usa PNG, JPG o WebP.");
+    }
+  }
+
+  function saveQrForm() {
+    if (!qrForm.label.trim()) {
+      notify("Escribe un nombre para el QR");
+      return;
+    }
+
+    let destination = qrForm.destinationUrl.trim();
+    if (qrForm.type === "card" && qrForm.targetId) {
+      destination = `/c/${qrForm.targetId}?src=qr`;
+    } else if (qrForm.type === "whatsapp" && qrForm.destinationUrl.trim()) {
+      const digits = qrForm.destinationUrl.replace(/\D/g, "");
+      if (digits && !qrForm.destinationUrl.startsWith("http")) {
+        destination = `https://wa.me/${digits}`;
+      }
+    }
+
+    if (!destination) {
+      notify("Ingresa el destino del QR");
+      return;
+    }
+
+    if (editingQrId) {
+      const next = qrs.map((q) =>
+        q.id === editingQrId
+          ? {
+              ...q,
+              label: qrForm.label.trim(),
+              type: qrForm.type,
+              targetId: qrForm.targetId,
+              destinationUrl: destination,
+              utmSource: qrForm.utmSource.trim() || "qr",
+              utmMedium: qrForm.utmMedium.trim() || "networking",
+              utmCampaign: qrForm.utmCampaign.trim(),
+              fgColor: qrForm.fgColor,
+              bgColor: qrForm.bgColor,
+              logoUrl: qrForm.logoUrl || undefined,
+            }
+          : q
+      );
+      updateQrs(next);
+      notify("QR actualizado sin cambiar el código impreso");
+    } else {
+      const rawCode = qrForm.code.trim() || qrForm.label.trim();
+      let code = slugify(rawCode) || `qr-${Date.now().toString(36).slice(-4)}`;
+      if (qrs.some((q) => q.code === code)) {
+        code = `${code}-${Math.random().toString(36).slice(2, 5)}`;
+      }
+      const newQr: DynamicQrCode = {
+        id: generateId(),
+        code,
+        label: qrForm.label.trim(),
+        type: qrForm.type,
+        targetId: qrForm.targetId,
+        destinationUrl: destination,
+        utmSource: qrForm.utmSource.trim() || "qr",
+        utmMedium: qrForm.utmMedium.trim() || "networking",
+        utmCampaign: qrForm.utmCampaign.trim(),
+        fgColor: qrForm.fgColor,
+        bgColor: qrForm.bgColor,
+        logoUrl: qrForm.logoUrl || undefined,
+        scans: 0,
+        conversions: 0,
+        active: true,
+        createdAt: new Date().toISOString().split("T")[0]!,
+      };
+      updateQrs([newQr, ...qrs]);
+      notify("QR dinámico creado");
+    }
+    setShowNewQr(false);
+    setEditingQrId(null);
+  }
+
+  function deleteQr(id: string) {
+    if (!confirm("¿Eliminar este código QR?")) return;
+    updateQrs(qrs.filter((q) => q.id !== id));
+    notify("QR eliminado");
+  }
+
+  const totalViews = cards.reduce((s, c) => s + (c.views || 0), 0);
+  const totalScans = qrs.reduce((s, q) => s + (q.scans || 0), 0);
+  const totalCaptures = captures.length;
+  const activeCards = cards.filter((c) => c.active).length;
+
+  return (
+    <div className="h-full overflow-y-auto p-4 md:p-6 pb-24 md:pb-6">
+      <div className="mx-auto max-w-6xl space-y-5">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-bold">
+              <QrCode className="h-6 w-6 text-brand" />
+              Networking IA: Tarjetas y QR
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Crea tarjetas digitales, códigos QR dinámicos y capta prospectos directo a tu CRM.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTab("cards");
+                createCard();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+            >
+              <Plus className="h-4 w-4" /> Nueva tarjeta
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab("qrs");
+                openNewQrForm();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border bg-card px-3.5 py-2 text-xs font-semibold hover:bg-muted"
+            >
+              <QrCode className="h-4 w-4" /> Nuevo QR
+            </button>
+          </div>
+        </div>
+
+        {/* Summary KPIs */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-lg border bg-card p-3.5">
+            <p className="text-xs text-muted-foreground">Tarjetas activas</p>
+            <p className="mt-1 text-2xl font-bold">{activeCards}</p>
+          </div>
+          <div className="rounded-lg border bg-card p-3.5">
+            <p className="text-xs text-muted-foreground">Vistas de tarjetas</p>
+            <p className="mt-1 text-2xl font-bold">{totalViews}</p>
+          </div>
+          <div className="rounded-lg border bg-card p-3.5">
+            <p className="text-xs text-muted-foreground">Escaneos QR</p>
+            <p className="mt-1 text-2xl font-bold">{totalScans}</p>
+          </div>
+          <div className="rounded-lg border bg-card p-3.5">
+            <p className="text-xs text-muted-foreground">Contactos captados</p>
+            <p className="mt-1 text-2xl font-bold">{totalCaptures}</p>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex flex-wrap gap-2 border-b pb-3">
+          <button
+            type="button"
+            onClick={() => setTab("cards")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "cards" ? "bg-brand text-white" : "border bg-card hover:bg-muted"
+            }`}
+          >
+            <CreditCard className="h-3.5 w-3.5" /> Tarjetas digitales ({cards.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("qrs")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "qrs" ? "bg-brand text-white" : "border bg-card hover:bg-muted"
+            }`}
+          >
+            <QrCode className="h-3.5 w-3.5" /> Códigos QR dinámicos ({qrs.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("captures")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "captures" ? "bg-brand text-white" : "border bg-card hover:bg-muted"
+            }`}
+          >
+            <UserCheck className="h-3.5 w-3.5" /> Contactos captados ({captures.length})
+          </button>
+        </div>
+
+        {/* TAB 1: DIGITAL CARDS */}
+        {tab === "cards" && (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* List */}
+            <div className={`space-y-3 lg:col-span-5 ${selectedCard ? "hidden lg:block" : "block"}`}>
+              {cards.map((card) => {
+                const publicUrl = buildCardUrl(card.slug, origin);
+                const active = selectedCardId === card.id;
+                return (
+                  <div
+                    key={card.id}
+                    onClick={() => setSelectedCardId(card.id)}
+                    className={`cursor-pointer rounded-xl border bg-card p-4 transition-colors hover:border-brand/60 ${
+                      active ? "border-brand ring-1 ring-brand" : ""
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-sm font-bold">{card.name}</h3>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              card.active
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {card.active ? "Activa" : "Pausada"}
+                          </span>
+                        </div>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {[card.role, card.company].filter(Boolean).join(" · ") || "Sin cargo"}
+                        </p>
+                        <p className="mt-1 truncate text-[11px] text-brand">/c/{card.slug}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteCard(card.id);
+                        }}
+                        className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                        title="Eliminar tarjeta"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+                      <span>{card.views || 0} vistas</span>
+                      <span>{card.vcardDownloads || 0} vCard</span>
+                      <span>{card.leadsCaptured || 0} leads</span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => copyText(publicUrl, "Enlace de tarjeta")}
+                        className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium hover:bg-muted"
+                      >
+                        <Copy className="h-3 w-3" /> Copiar enlace
+                      </button>
+                      <a
+                        href={`/c/${card.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium hover:bg-muted"
+                      >
+                        <ExternalLink className="h-3 w-3" /> Abrir
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => downloadVCardFile(card)}
+                        className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium hover:bg-muted"
+                      >
+                        <Download className="h-3 w-3" /> vCard
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {cards.length === 0 && (
+                <div className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
+                  Aún no tienes tarjetas digitales. Crea la primera con el botón «Nueva tarjeta».
+                </div>
+              )}
+            </div>
+
+            {/* Editor */}
+            <div className={`lg:col-span-7 ${selectedCard ? "block" : "hidden lg:block"}`}>
+              {selectedCard ? (
+                <div className="rounded-xl border bg-card p-4 md:p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCardId(null)}
+                        className="rounded border px-2.5 py-1 text-xs hover:bg-muted lg:hidden"
+                      >
+                        ← Volver
+                      </button>
+                      <h2 className="text-sm font-bold">Editar tarjeta digital</h2>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium">
+                        <input
+                          type="checkbox"
+                          checked={selectedCard.active}
+                          onChange={(e) => patchCard(selectedCard.id, { active: e.target.checked })}
+                        />
+                        Activa
+                      </label>
+                      <a
+                        href={`/c/${selectedCard.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> Ver en vivo
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Imágenes de la tarjeta */}
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold">Foto de perfil</label>
+                      <p className="text-[11px] text-muted-foreground">
+                        Tamaño recomendado: <strong>500 × 500 px</strong> (cuadrada 1:1, JPG/PNG/WebP).
+                      </p>
+                      <div className="flex items-center gap-2">
+                        {selectedCard.photoUrl && (
+                          <img
+                            src={selectedCard.photoUrl}
+                            alt="Foto de perfil"
+                            className="h-12 w-12 shrink-0 rounded-full border object-cover"
+                          />
+                        )}
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+                          <ImagePlus className="h-3.5 w-3.5" /> Subir foto
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleCardImageUpload(selectedCard.id, "photoUrl", file);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {selectedCard.photoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => patchCard(selectedCard.id, { photoUrl: "" })}
+                            className="rounded p-1 text-red-600 hover:bg-red-50"
+                            title="Quitar foto"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold">Logo de la empresa</label>
+                      <p className="text-[11px] text-muted-foreground">
+                        Tamaño recomendado: <strong>400 × 160 px</strong> (horizontal, PNG transparente).
+                      </p>
+                      <div className="flex items-center gap-2">
+                        {selectedCard.logoUrl && (
+                          <img
+                            src={selectedCard.logoUrl}
+                            alt="Logo"
+                            className="h-10 max-w-[100px] shrink-0 rounded border bg-white object-contain p-1"
+                          />
+                        )}
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+                          <ImagePlus className="h-3.5 w-3.5" /> Subir logo
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleCardImageUpload(selectedCard.id, "logoUrl", file);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {selectedCard.logoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => patchCard(selectedCard.id, { logoUrl: "" })}
+                            className="rounded p-1 text-red-600 hover:bg-red-50"
+                            title="Quitar logo"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Nombre completo</label>
+                      <input
+                        value={selectedCard.name}
+                        onChange={(e) => patchCard(selectedCard.id, { name: e.target.value })}
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Enlace único (slug)</label>
+                      <input
+                        value={selectedCard.slug}
+                        onChange={(e) =>
+                          patchCard(selectedCard.id, { slug: slugify(e.target.value) || selectedCard.slug })
+                        }
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Cargo</label>
+                      <input
+                        value={selectedCard.role}
+                        onChange={(e) => patchCard(selectedCard.id, { role: e.target.value })}
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Empresa</label>
+                      <input
+                        value={selectedCard.company}
+                        onChange={(e) => patchCard(selectedCard.id, { company: e.target.value })}
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Teléfono</label>
+                      <PhoneCodeInput
+                        value={selectedCard.phone || ""}
+                        onChange={(val) => patchCard(selectedCard.id, { phone: val })}
+                        placeholder="300 000 0000"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">WhatsApp</label>
+                      <PhoneCodeInput
+                        value={selectedCard.whatsapp || ""}
+                        onChange={(val) => patchCard(selectedCard.id, { whatsapp: val })}
+                        placeholder="300 000 0000"
+                        digitsOnly
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Correo</label>
+                      <input
+                        value={selectedCard.email || ""}
+                        onChange={(e) => patchCard(selectedCard.id, { email: e.target.value })}
+                        type="email"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Sitio web</label>
+                      <input
+                        value={selectedCard.website || ""}
+                        onChange={(e) => patchCard(selectedCard.id, { website: e.target.value })}
+                        placeholder="https://tuempresa.com"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Ubicación</label>
+                      <input
+                        value={selectedCard.location || ""}
+                        onChange={(e) => patchCard(selectedCard.id, { location: e.target.value })}
+                        placeholder="Medellín, Colombia"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Enlace para agendar cita</label>
+                      <input
+                        value={selectedCard.bookingUrl || ""}
+                        onChange={(e) => patchCard(selectedCard.id, { bookingUrl: e.target.value })}
+                        placeholder="https://cal.com/tu-usuario"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Diseño / plantilla</label>
+                      <select
+                        value={selectedCard.template}
+                        onChange={(e) =>
+                          patchCard(selectedCard.id, { template: e.target.value as CardTemplate })
+                        }
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      >
+                        {(Object.keys(TEMPLATE_LABELS) as CardTemplate[]).map((tpl) => (
+                          <option key={tpl} value={tpl}>
+                            {TEMPLATE_LABELS[tpl]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Color principal</label>
+                      <div className="mb-1.5 flex flex-wrap gap-1.5">
+                        {QR_PRESET_FG_COLORS.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => patchCard(selectedCard.id, { primaryColor: c })}
+                            className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                              selectedCard.primaryColor.toLowerCase() === c
+                                ? "scale-110 border-foreground"
+                                : "border-transparent"
+                            }`}
+                            style={{ backgroundColor: c }}
+                            title={c}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={selectedCard.primaryColor}
+                          onChange={(e) => patchCard(selectedCard.id, { primaryColor: e.target.value })}
+                          className="h-9 w-12 cursor-pointer rounded border"
+                        />
+                        <input
+                          value={selectedCard.primaryColor}
+                          onChange={(e) => patchCard(selectedCard.id, { primaryColor: e.target.value })}
+                          className="flex-1 rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Presentación breve</label>
+                    <textarea
+                      rows={2}
+                      value={selectedCard.bio}
+                      onChange={(e) => patchCard(selectedCard.id, { bio: e.target.value })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">
+                      Servicios (separados por coma)
+                    </label>
+                    <input
+                      value={servicesDraft}
+                      onChange={(e) => {
+                        setServicesDraft(e.target.value);
+                        patchCard(selectedCard.id, {
+                          services: e.target.value
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        });
+                      }}
+                      placeholder="SEO Local, CRM, WhatsApp, Consultoría"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Instagram (URL)</label>
+                      <input
+                        value={selectedCard.socialLinks?.instagram || ""}
+                        onChange={(e) =>
+                          patchCard(selectedCard.id, {
+                            socialLinks: { ...selectedCard.socialLinks, instagram: e.target.value },
+                          })
+                        }
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">LinkedIn (URL)</label>
+                      <input
+                        value={selectedCard.socialLinks?.linkedin || ""}
+                        onChange={(e) =>
+                          patchCard(selectedCard.id, {
+                            socialLinks: { ...selectedCard.socialLinks, linkedin: e.target.value },
+                          })
+                        }
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-center justify-between gap-4 rounded-xl border bg-muted/40 p-4 sm:flex-row">
+                    <div className="space-y-1 text-center sm:text-left">
+                      <p className="text-xs font-semibold">Código QR de esta tarjeta</p>
+                      <p className="break-all text-[11px] text-muted-foreground">
+                        {buildCardUrl(selectedCard.slug, origin)}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Descárgalo en PNG, SVG o PDF listo para imprimir o mostrar en tu celular.
+                      </p>
+                    </div>
+                    <QrCodeView
+                      value={buildCardUrl(selectedCard.slug, origin)}
+                      label={selectedCard.name}
+                      fgColor={selectedCard.primaryColor}
+                      logoUrl={selectedCard.logoUrl}
+                      size={128}
+                      showActions
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex h-64 items-center justify-center rounded-xl border border-dashed bg-card text-sm text-muted-foreground">
+                  Selecciona una tarjeta de la lista para editarla o ver su código QR.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: DYNAMIC QR CODES */}
+        {tab === "qrs" && (
+          <div className="space-y-4">
+            {showNewQr && (
+              <div className="rounded-xl border bg-card p-4 md:p-5 space-y-3">
+                <h2 className="text-sm font-bold">
+                  {editingQrId ? "Editar destino del QR dinámico" : "Crear código QR dinámico"}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  El código impreso apunta a un enlace corto de tu CRM. Puedes cambiar el destino
+                  cuando quieras sin volver a imprimir.
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Nombre *</label>
+                    <input
+                      value={qrForm.label}
+                      onChange={(e) => setQrForm({ ...qrForm, label: e.target.value })}
+                      placeholder="Ej: QR Stand Feria 2026"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  {!editingQrId && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Identificador (opcional)</label>
+                      <input
+                        value={qrForm.code}
+                        onChange={(e) => setQrForm({ ...qrForm, code: slugify(e.target.value) })}
+                        placeholder="stand-feria-2026"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Tipo de destino</label>
+                    <select
+                      value={qrForm.type}
+                      onChange={(e) => setQrForm({ ...qrForm, type: e.target.value as QrTargetType })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    >
+                      <option value="card">Tarjeta digital</option>
+                      <option value="url">Página web / Landing</option>
+                      <option value="whatsapp">WhatsApp directo</option>
+                      <option value="event">Evento / campaña</option>
+                    </select>
+                  </div>
+
+                  {qrForm.type === "card" ? (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">Tarjeta destino</label>
+                      <select
+                        value={qrForm.targetId}
+                        onChange={(e) => setQrForm({ ...qrForm, targetId: e.target.value })}
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      >
+                        {cards.map((c) => (
+                          <option key={c.id} value={c.slug}>
+                            {c.name} (/c/{c.slug})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : qrForm.type === "whatsapp" ? (
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-medium">
+                        Número de WhatsApp
+                      </label>
+                      <PhoneCodeInput
+                        value={qrForm.destinationUrl}
+                        onChange={(val) => setQrForm({ ...qrForm, destinationUrl: val })}
+                        placeholder="300 000 0000"
+                        digitsOnly
+                      />
+                    </div>
+                  ) : (
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-medium">URL de destino</label>
+                      <input
+                        value={qrForm.destinationUrl}
+                        onChange={(e) => setQrForm({ ...qrForm, destinationUrl: e.target.value })}
+                        placeholder="https://tuempresa.com"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Campaña (UTM)</label>
+                    <input
+                      value={qrForm.utmCampaign}
+                      onChange={(e) => setQrForm({ ...qrForm, utmCampaign: e.target.value })}
+                      placeholder="feria_medellin"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Color del QR (cuadros)</label>
+                    <div className="mb-1.5 flex flex-wrap gap-1.5">
+                      {QR_PRESET_FG_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setQrForm({ ...qrForm, fgColor: c })}
+                          className={`h-6 w-6 rounded-full border-2 ${
+                            qrForm.fgColor.toLowerCase() === c
+                              ? "scale-110 border-foreground"
+                              : "border-transparent"
+                          }`}
+                          style={{ backgroundColor: c }}
+                          title={c}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={qrForm.fgColor}
+                        onChange={(e) => setQrForm({ ...qrForm, fgColor: e.target.value })}
+                        className="h-9 w-12 rounded border"
+                      />
+                      <input
+                        value={qrForm.fgColor}
+                        onChange={(e) => setQrForm({ ...qrForm, fgColor: e.target.value })}
+                        className="flex-1 rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Color de fondo del QR</label>
+                    <div className="mb-1.5 flex flex-wrap gap-1.5">
+                      {QR_PRESET_BG_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setQrForm({ ...qrForm, bgColor: c })}
+                          className={`h-6 w-6 rounded-full border-2 ${
+                            qrForm.bgColor.toLowerCase() === c
+                              ? "scale-110 border-foreground"
+                              : "border-slate-300"
+                          }`}
+                          style={{ backgroundColor: c }}
+                          title={c}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={qrForm.bgColor}
+                        onChange={(e) => setQrForm({ ...qrForm, bgColor: e.target.value })}
+                        className="h-9 w-12 rounded border"
+                      />
+                      <input
+                        value={qrForm.bgColor}
+                        onChange={(e) => setQrForm({ ...qrForm, bgColor: e.target.value })}
+                        className="flex-1 rounded-md border bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-3 rounded-lg border bg-muted/30 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold">
+                          Imagen o logo en el centro del QR (opcional)
+                        </label>
+                        <p className="text-[11px] text-muted-foreground">
+                          Tamaño recomendado: <strong>300 × 300 px</strong> (cuadrada 1:1, PNG transparente o blanco).
+                          Al subir un logo, el QR usa corrección alta automática para seguir siendo escaneable.
+                        </p>
+                        <div className="flex items-center gap-2 pt-1">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+                            <ImagePlus className="h-3.5 w-3.5" /> Subir imagen
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleQrLogoUpload(file);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                          {qrForm.logoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setQrForm({ ...qrForm, logoUrl: "" })}
+                              className="inline-flex items-center gap-1 rounded border border-red-200 px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50"
+                            >
+                              <X className="h-3 w-3" /> Quitar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <QrCodeView
+                        value={
+                          qrForm.type === "card" && qrForm.targetId
+                            ? buildCardUrl(qrForm.targetId, origin)
+                            : qrForm.destinationUrl || buildCardUrl(cards[0]?.slug || "localrank", origin)
+                        }
+                        label={qrForm.label || "Vista previa"}
+                        fgColor={qrForm.fgColor}
+                        bgColor={qrForm.bgColor}
+                        logoUrl={qrForm.logoUrl || undefined}
+                        size={112}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={saveQrForm}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Guardar QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewQr(false);
+                      setEditingQrId(null);
+                    }}
+                    className="rounded-md border px-4 py-2 text-xs font-medium hover:bg-muted"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {qrs.map((qr) => {
+                const redirectUrl = buildQrRedirectUrl(qr.code, origin);
+                return (
+                  <div key={qr.id} className="rounded-xl border bg-card p-4 space-y-3">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                      <QrCodeView
+                        value={redirectUrl}
+                        label={qr.label}
+                        fgColor={qr.fgColor}
+                        bgColor={qr.bgColor}
+                        logoUrl={qr.logoUrl}
+                        size={128}
+                        showActions
+                      />
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="truncate text-sm font-bold">{qr.label}</h3>
+                            <p className="break-all text-[11px] text-brand">{redirectUrl}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => deleteQr(qr.id)}
+                            className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                            title="Eliminar QR"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <p className="break-all text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">Destino:</span>{" "}
+                          {qr.destinationUrl}
+                        </p>
+
+                        <div className="flex flex-wrap gap-2 text-xs">
+                          <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium">
+                            {qr.scans || 0} escaneos
+                          </span>
+                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-medium text-emerald-800">
+                            {qr.conversions || 0} leads
+                          </span>
+                          {qr.utmCampaign && (
+                            <span className="rounded-full bg-blue-100 px-2.5 py-0.5 font-medium text-blue-800">
+                              {qr.utmCampaign}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => copyText(redirectUrl, "Enlace QR")}
+                            className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                          >
+                            <Copy className="h-3 w-3" /> Copiar enlace
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditQrForm(qr)}
+                            className="rounded border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                          >
+                            Cambiar destino
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: CAPTURED LEADS */}
+        {tab === "captures" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Cada registro se guarda automáticamente en Contactos y en la primera etapa del Pipeline.
+              </p>
+              <div className="flex gap-2">
+                <Link
+                  href="/preview/contacts"
+                  className="inline-flex items-center gap-1 rounded-md border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                >
+                  <Users className="h-3.5 w-3.5" /> Ver Contactos
+                </Link>
+                <Link
+                  href="/preview/pipeline"
+                  className="inline-flex items-center gap-1 rounded-md border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                >
+                  Ver Pipeline
+                </Link>
+              </div>
+            </div>
+
+            {captures.length === 0 ? (
+              <div className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">
+                Aún no hay contactos captados desde tarjetas o códigos QR. Abre tu tarjeta pública,
+                llena el formulario de prueba y aparecerá aquí al instante.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {captures.map((cap) => (
+                  <div key={cap.id} className="rounded-xl border bg-card p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-bold">{cap.name}</h3>
+                          <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-brand">
+                            {cap.source}
+                          </span>
+                          {cap.consentGiven && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              <ShieldCheck className="h-3 w-3" /> Ley 1581 OK
+                            </span>
+                          )}
+                          {cap.isDuplicate && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                              Actualizó existente
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {[cap.company, cap.phone, cap.email, cap.website].filter(Boolean).join(" · ")}
+                        </p>
+                        {cap.interest && (
+                          <p className="mt-1 text-xs text-foreground">Interés: {cap.interest}</p>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">
+                        {new Date(cap.createdAt).toLocaleString("es-CO")}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {toast && (
+        <div className="fixed bottom-24 right-4 z-50 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg md:bottom-6">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

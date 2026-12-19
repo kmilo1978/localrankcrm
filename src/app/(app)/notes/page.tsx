@@ -165,18 +165,18 @@ export default function NotesPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-6">
+    <div className="h-full overflow-y-auto p-4 md:p-6 pb-24 md:pb-6">
       <div className="mx-auto max-w-5xl">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Notas</h1>
             <p className="text-sm text-muted-foreground">{notes.length} notas · {categories.length} categorías</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ViewToggle current={view} onChange={setView} views={["grid", "list", "board"]} />
-            <button onClick={clearAllNotes} className="flex items-center gap-1 rounded-md border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" />Borrar todas</button>
-            <button onClick={() => setShowCatForm(!showCatForm)} className="flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50"><Tag className="h-3.5 w-3.5" />Etiquetas</button>
-            <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Plus className="h-4 w-4" />Nueva nota</button>
+            <button onClick={clearAllNotes} className="flex items-center gap-1 whitespace-nowrap rounded-md border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" />Borrar todas</button>
+            <button onClick={() => setShowCatForm(!showCatForm)} className="flex items-center gap-1 whitespace-nowrap rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50"><Tag className="h-3.5 w-3.5" />Etiquetas</button>
+            <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-2 whitespace-nowrap rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Plus className="h-4 w-4" />Nueva nota</button>
           </div>
         </div>
 
@@ -212,11 +212,11 @@ export default function NotesPage() {
               </div>
             )}
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} placeholder="Nombre de la etiqueta *" className="flex-1 rounded-md border px-3 py-1.5 text-sm focus:border-brand focus:outline-none" />
                 <input value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })} placeholder="Descripción" className="flex-1 rounded-md border px-3 py-1.5 text-sm focus:border-brand focus:outline-none" />
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="flex gap-1 flex-wrap flex-1">{PRESET_COLORS.map((c) => <button key={c} onClick={() => { setCatForm({ ...catForm, color: c }); setCustomColor(""); }} className={`h-5 w-5 rounded-full border-2 ${catForm.color === c && !customColor ? "border-gray-800 scale-110" : "border-transparent"}`} style={{ backgroundColor: c }} />)}</div>
                 <input value={customColor} onChange={(e) => setCustomColor(e.target.value)} placeholder="#hex" className="w-20 rounded border px-2 py-1 text-xs focus:border-brand focus:outline-none" />
                 {customColor.match(/^#[0-9a-fA-F]{6}$/) && <span className="h-5 w-5 rounded-full border" style={{ backgroundColor: customColor }} />}
@@ -237,7 +237,7 @@ export default function NotesPage() {
                 <button onClick={async () => { const img = await openImagePicker(); if (img) setForm({...form, image: img}); }} className="flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs hover:bg-gray-50"><ImagePlus className="h-3.5 w-3.5" />Adjuntar imagen</button>
                 {form.image && <div className="relative"><img src={form.image} alt="" className="h-12 w-12 rounded border object-cover" /><button onClick={() => setForm({...form, image: ""})} className="absolute -top-1 -right-1 rounded-full bg-red-500 p-0.5 text-white"><X className="h-2.5 w-2.5" /></button></div>}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input value={form.relatedTo} onChange={(e) => setForm({ ...form, relatedTo: e.target.value })} placeholder="Relacionado con" className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none" />
                 <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
                   <option value="">Categoría...</option>
@@ -277,12 +277,12 @@ export default function NotesPage() {
         )}
 
         {/* Filters */}
-        <div className="mb-4 flex items-center gap-3">
-          <div className="relative">
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
+          <div className="relative w-full sm:w-52 shrink-0">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-52 rounded-md border bg-white py-2 pl-8 pr-3 text-sm focus:border-brand focus:outline-none" />
+            <input placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full rounded-md border bg-white py-2 pl-8 pr-3 text-sm focus:border-brand focus:outline-none" />
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex w-full flex-wrap gap-1.5">
             <button onClick={() => setFilterCat("all")} className={`rounded-full px-2.5 py-1 text-xs font-medium ${filterCat === "all" ? "bg-brand text-white" : "border hover:bg-gray-50"}`}>Todas</button>
             <button onClick={() => setFilterCat("__locked")} className={`rounded-full px-2.5 py-1 text-xs font-medium flex items-center gap-1 ${filterCat === "__locked" ? "bg-amber-500 text-white" : "border border-amber-200 text-amber-700 hover:bg-amber-50"}`}><Lock className="h-3 w-3" />Bloqueadas</button>
             {categories.map((c) => (
@@ -488,7 +488,7 @@ export default function NotesPage() {
       )}
 
       {/* Toast */}
-      {toast && <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">{toast}</div>}
+      {toast && <div className="fixed bottom-24 md:bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">{toast}</div>}
     </div>
   );
 }

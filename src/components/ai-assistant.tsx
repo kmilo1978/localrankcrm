@@ -105,6 +105,7 @@ export function AiAssistant() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const recognitionRef = useRef<unknown>(null);
   const messagesEnd = useRef<HTMLDivElement>(null);
 
@@ -113,6 +114,7 @@ export function AiAssistant() {
   }, [messages]);
 
   const toggleVoice = useCallback(() => {
+    setVoiceNotice(null);
     if (listening) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (recognitionRef.current as any)?.stop?.();
@@ -120,10 +122,15 @@ export function AiAssistant() {
       return;
     }
 
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setVoiceNotice("Tu navegador bloquea el micrófono porque esta dirección no tiene candado (https). Mientras tanto, toca el cuadro de texto y usa el micrófono de tu teclado. Cuando abras el CRM con https funcionará directo.");
+      return;
+    }
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) {
-      alert("Tu navegador no soporta reconocimiento de voz. Usa Google Chrome o Microsoft Edge.");
+      setVoiceNotice("Tu navegador no permite dictado directo. Usa Google Chrome o el micrófono de tu teclado.");
       return;
     }
 
@@ -138,10 +145,12 @@ export function AiAssistant() {
     recognition.onerror = (e: unknown) => {
       setListening(false);
       const err = e as Record<string, unknown>;
-      if (err.error === "not-allowed") {
-        alert("Permiso de micrófono denegado. Haz clic en el ícono de candado en la barra de direcciones y permite el micrófono.");
+      if (err.error === "not-allowed" || err.error === "service-not-allowed") {
+        setVoiceNotice("Permiso de micrófono bloqueado. Toca el ícono junto a la dirección web y permite el micrófono.");
       } else if (err.error === "no-speech") {
-        setInput("(No se detectó voz. Intenta de nuevo)");
+        setVoiceNotice("No se escuchó voz. Intenta hablar más cerca del micrófono.");
+      } else {
+        setVoiceNotice("No se pudo iniciar el micrófono. Verifica tu conexión o usa el micrófono de tu teclado.");
       }
     };
 
@@ -165,8 +174,8 @@ export function AiAssistant() {
     recognitionRef.current = recognition;
     try {
       recognition.start();
-    } catch (e) {
-      alert("Error al iniciar el micrófono. Asegúrate de estar en HTTPS y que el navegador sea Chrome o Edge.");
+    } catch {
+      setVoiceNotice("Error al iniciar el micrófono. Usa el micrófono de tu teclado o abre la versión segura (https).");
     }
   }, [listening]);
 
@@ -340,6 +349,14 @@ export function AiAssistant() {
 
       {/* Input */}
       <div className="border-t p-3">
+        {voiceNotice && (
+          <div className="mb-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] leading-snug text-amber-900">
+            <span className="flex-1">{voiceNotice}</span>
+            <button type="button" onClick={() => setVoiceNotice(null)} aria-label="Cerrar aviso" className="shrink-0 rounded p-0.5 hover:bg-amber-100">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         <div className="flex gap-1.5">
           <input
             value={input}

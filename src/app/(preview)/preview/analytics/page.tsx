@@ -42,7 +42,7 @@ const CHANNELS_STATS = [
 
 export default function AnalyticsPage() {
   return (
-    <div className="h-full overflow-y-auto p-6">
+    <div className="h-full overflow-y-auto p-4 md:p-6 pb-24 md:pb-6">
       <div className="mx-auto max-w-7xl">
         <div className="mb-6">
           <h1 className="text-2xl font-bold flex items-center gap-2"><BarChart3 className="h-6 w-6 text-brand" />Analytics</h1>
@@ -77,7 +77,7 @@ export default function AnalyticsPage() {
                   <span className="w-36 text-xs truncate">{f.stage}</span>
                   <div className="flex-1 h-6 rounded bg-gray-100 overflow-hidden">
                     <div className={`h-6 ${f.color} flex items-center px-2 transition-all`} style={{ width: `${f.pct}%` }}>
-                      <span className="text-[10px] font-bold text-white">{f.count}</span>
+                      <span className="text-[10px] font-bold text-slate-900">{f.count}</span>
                     </div>
                   </div>
                   <span className="w-10 text-right text-xs text-muted-foreground">{f.pct}%</span>

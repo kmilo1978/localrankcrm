@@ -53,6 +53,9 @@ const ALLOWED_ROUTES: Record<string, { path: string; label: string }> = {
   notes: { path: "/notes", label: "Notas" },
   reminders: { path: "/reminders", label: "Recordatorios" },
   calendar: { path: "/calendar", label: "Calendario" },
+  networking: { path: "/networking", label: "Tarjetas y QR" },
+  tarjetas: { path: "/networking", label: "Tarjetas y QR" },
+  qr: { path: "/networking", label: "Tarjetas y QR" },
   analytics: { path: "/analytics", label: "Analytics" },
 };
 
@@ -267,6 +270,35 @@ export function executeAgentAction(
         message: `Recordatorio "${title}" guardado.`,
         navigateTo: isPreview ? "/preview/reminders" : "/reminders",
         navigateLabel: "Ver Recordatorios",
+      };
+    }
+
+    case "create_appointment": {
+      const title = String(action.title || "").trim();
+      if (!title) return { message: "Falta el título de la reunión." };
+      const calendars = loadFromStorage<Array<{ id: string }>>("calendars", []);
+      const defaultCalId = calendars[0]?.id || "cal1";
+      const appts = loadFromStorage<Record<string, unknown>[]>("calendar_appointments", []);
+      const today = new Date().toISOString().split("T")[0]!;
+      const newAppt = {
+        id: generateId(),
+        title,
+        date: String(action.date || today),
+        time: String(action.time || "09:00"),
+        duration: String(action.duration || "45min"),
+        calendarId: defaultCalId,
+        contact: String(action.contact || ""),
+        type: "appointment",
+        notes: String(action.notes || "Agendada desde el Asistente IA"),
+        done: false,
+      };
+      saveToStorage("calendar_appointments", [newAppt, ...appts]);
+      notifyLegacyStorage("calendar_appointments");
+      logAiAction("Reunión agendada por IA", `${title} (${newAppt.date} ${newAppt.time})`, "Calendario");
+      return {
+        message: `Reunión "${title}" agendada para el ${newAppt.date} a las ${newAppt.time}.`,
+        navigateTo: isPreview ? "/preview/calendar" : "/calendar",
+        navigateLabel: "Ver Calendario",
       };
     }
 

@@ -336,8 +336,8 @@ export default function ColdContactsPage() {
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header */}
-      <header className="border-b px-6 py-4">
-        <div className="flex items-center justify-between">
+      <header className="border-b px-4 md:px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2">
               <Thermometer className="h-5 w-5 text-blue-500" />Contactos Fríos
@@ -346,19 +346,19 @@ export default function ColdContactsPage() {
               {contacts.length} leads · {hotCount} calientes · Score promedio: {totalScore}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-md border">
               <button onClick={() => setView("list")} className={`px-3 py-1.5 text-xs font-medium ${view === "list" ? "bg-brand text-white" : "hover:bg-gray-50"}`}>Lista</button>
               <button onClick={() => setView("pipeline")} className={`px-3 py-1.5 text-xs font-medium ${view === "pipeline" ? "bg-brand text-white" : "hover:bg-gray-50"}`}>Pipeline</button>
             </div>
-            <button onClick={() => setShowImport(!showImport)} className="flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors">
+            <button onClick={() => setShowImport(!showImport)} className="flex items-center gap-2 whitespace-nowrap rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors">
               <Upload className="h-4 w-4" />Importar archivo
             </button>
-            <button onClick={() => setShowQuickAdd(!showQuickAdd)} className="flex items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50">
+            <button onClick={() => setShowQuickAdd(!showQuickAdd)} className="flex items-center gap-2 whitespace-nowrap rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50">
               <Plus className="h-3.5 w-3.5" />Agregar uno
             </button>
             {extLeads.length > 0 && (
-              <button onClick={() => setShowExtLeads(!showExtLeads)} className="flex items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-xs font-medium text-green-700 hover:bg-green-100">
+              <button onClick={() => setShowExtLeads(!showExtLeads)} className="flex items-center gap-2 whitespace-nowrap rounded-md border border-green-200 bg-green-50 px-3 py-2 text-xs font-medium text-green-700 hover:bg-green-100">
                 <Download className="h-3.5 w-3.5" />Extension ({extLeads.length})
               </button>
             )}
@@ -368,7 +368,7 @@ export default function ColdContactsPage() {
         {/* Import area */}
         {showImport && (
           <div className="mt-4 rounded-lg border border-dashed bg-gray-50 p-4">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <FileSpreadsheet className="h-8 w-8 text-brand" />
               <div className="flex-1">
                 <p className="text-sm font-medium">Importar leads desde archivo</p>
@@ -406,12 +406,12 @@ export default function ColdContactsPage() {
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto">
               {extLeads.map((lead, i) => (
-                <div key={i} className="flex items-center justify-between rounded border border-green-200 bg-white px-3 py-2">
+                <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded border border-green-200 bg-white px-3 py-2">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{(lead.company as string) || (lead.title as string) || "Sin nombre"}</p>
                     <p className="text-[10px] text-muted-foreground truncate">{(lead.url as string) || ""} · Score: {(lead.score as number) || 0}</p>
                   </div>
-                  <div className="flex gap-1 shrink-0">
+                  <div className="flex flex-wrap gap-1 shrink-0">
                     <button onClick={() => importExtLead(lead)} className="rounded bg-brand px-2 py-1 text-[9px] text-white hover:bg-brand-hover">Prospeccion</button>
                     <button onClick={() => sendExtToContacts(lead)} className="rounded border px-2 py-1 text-[9px] hover:bg-gray-50">Contactos</button>
                     <button onClick={() => sendExtToCompanies(lead)} className="rounded border px-2 py-1 text-[9px] hover:bg-gray-50">Compania</button>
@@ -426,29 +426,29 @@ export default function ColdContactsPage() {
 
       {/* Filters */}
       {view === "list" && (
-        <div className="flex items-center gap-3 border-b px-6 py-3">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 md:px-6 py-3">
+          <div className="relative w-full sm:w-52">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-52 rounded-md border bg-white py-2 pl-8 pr-3 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
+            <input placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full rounded-md border bg-white py-2 pl-8 pr-3 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
           </div>
-          <select value={filterClase} onChange={(e) => setFilterClase(e.target.value)} className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
+          <select value={filterClase} onChange={(e) => setFilterClase(e.target.value)} className="max-w-full flex-1 sm:flex-none rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
             <option value="all">Todas las clases</option>
             {clases.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select value={filterWeb} onChange={(e) => setFilterWeb(e.target.value)} className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
+          <select value={filterWeb} onChange={(e) => setFilterWeb(e.target.value)} className="max-w-full flex-1 sm:flex-none rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
             <option value="all">Web: Todos</option>
             <option value="with">Con página web</option>
             <option value="without">Sin página web</option>
             <option value="social_only">Solo red social</option>
           </select>
-          <select value={filterVerified} onChange={(e) => setFilterVerified(e.target.value)} className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
+          <select value={filterVerified} onChange={(e) => setFilterVerified(e.target.value)} className="max-w-full flex-1 sm:flex-none rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
             <option value="all">Verificación: Todos</option>
             <option value="verified">Verificados</option>
             <option value="unverified">No verificados</option>
             <option value="gmb_optimized">GMB Optimizado</option>
             <option value="no_images">Sin imágenes/descripción</option>
           </select>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="max-w-full flex-1 sm:flex-none rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
             <option value="score">Ordenar por Score</option>
             <option value="reviews">Ordenar por Reseñas</option>
             <option value="rating">Ordenar por Rating</option>
@@ -494,33 +494,38 @@ export default function ColdContactsPage() {
 
       {/* List view */}
       {view === "list" && (
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="space-y-1.5">
+        <div className="flex-1 overflow-y-auto p-3 md:p-4 pb-24 md:pb-6">
+          <div className="space-y-2">
             {paginated.map((contact) => {
               const isExp = expanded === contact.id;
               return (
                 <div key={contact.id} className="rounded-lg border bg-white overflow-hidden">
-                  <div className="flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-gray-50/50" onClick={() => setExpanded(isExp ? null : contact.id)}>
-                    {isExp ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
+                  <div className="flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3 px-3 md:px-4 py-2.5 cursor-pointer hover:bg-gray-50/50" onClick={() => setExpanded(isExp ? null : contact.id)}>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">{contact.name}</span>
+                        {isExp ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{contact.name}</span>
+                        <button onClick={(e) => { e.stopPropagation(); deleteContact(contact.id); }} className="lg:hidden shrink-0 rounded p-1 hover:bg-red-50 text-muted-foreground hover:text-red-500" title="Eliminar"><Trash2 className="h-4 w-4" /></button>
+                      </div>
+                      <div className="mt-1.5 pl-6 flex flex-wrap items-center gap-1.5">
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${getClaseColor(contact.clase)}`}>{contact.clase}</span>
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${getScoreColor(contact.score)}`}>Score: {contact.score}</span>
-                      {contact.outreachChannel && <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-medium text-brand">{contact.outreachChannel}</span>}
+                        {contact.outreachChannel && <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-medium text-brand">{contact.outreachChannel}</span>}
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                        <span>{contact.category}</span>
+                      <div className="mt-1 pl-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        {contact.category && <span>{contact.category}</span>}
                         <span className="flex items-center gap-0.5"><Star className="h-3 w-3 text-amber-400" />{contact.rating} ({contact.reviews})</span>
                         {contact.phone && <span className="flex items-center gap-0.5"><Phone className="h-3 w-3" />{contact.phone}</span>}
-                        {contact.website && <span className="flex items-center gap-0.5"><Globe className="h-3 w-3" />{contact.website}</span>}
+                        {contact.website && <span className="flex items-center gap-0.5 break-all"><Globe className="h-3 w-3 shrink-0" />{contact.website}</span>}
                       </div>
                     </div>
-                    <select value={contact.stageId} onChange={(e) => { e.stopPropagation(); moveStage(contact.id, e.target.value); }} onClick={(e) => e.stopPropagation()} className="rounded border px-2 py-1 text-xs focus:outline-none">
-                      {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                    <button onClick={(e) => { e.stopPropagation(); sendToPipeline(contact); }} className="rounded px-2 py-1 text-[10px] text-green-600 border border-green-200 hover:bg-green-50">Pipeline</button>
-                    <button onClick={(e) => { e.stopPropagation(); deleteContact(contact.id); }} className="rounded p-1 hover:bg-red-50 text-muted-foreground hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                    <div className="pl-6 lg:pl-0 flex flex-wrap items-center gap-2 shrink-0">
+                      <select value={contact.stageId} onChange={(e) => { e.stopPropagation(); moveStage(contact.id, e.target.value); }} onClick={(e) => e.stopPropagation()} className="rounded border px-2 py-1 text-xs focus:outline-none">
+                        {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                      <button onClick={(e) => { e.stopPropagation(); sendToPipeline(contact); }} className="rounded px-2.5 py-1 text-[11px] font-medium text-green-700 border border-green-200 hover:bg-green-50">Pipeline</button>
+                      <button onClick={(e) => { e.stopPropagation(); deleteContact(contact.id); }} className="hidden lg:inline-flex rounded p-1 hover:bg-red-50 text-muted-foreground hover:text-red-500" title="Eliminar"><Trash2 className="h-4 w-4" /></button>
+                    </div>
                   </div>
                   {isExp && (
                     <div className="border-t px-4 pb-3 pt-2">

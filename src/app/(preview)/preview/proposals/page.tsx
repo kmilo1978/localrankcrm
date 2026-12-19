@@ -400,9 +400,9 @@ export default function ProposalsPage() {
   }
 
   return (
-    <div className="flex h-full">
+    <div className="flex flex-col lg:flex-row h-full overflow-hidden">
       {/* Sidebar - proposals list */}
-      <div className="w-72 shrink-0 border-r flex flex-col overflow-hidden">
+      <div className={`${editing ? "hidden lg:flex" : "flex"} w-full lg:w-72 shrink-0 lg:border-r flex-col overflow-hidden pb-20 lg:pb-0`}>
         <div className="border-b px-4 py-3 flex items-center justify-between">
           <h2 className="font-semibold text-sm">Propuestas</h2>
           <button onClick={() => setShowTemplates(true)} className="flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover">
@@ -466,18 +466,18 @@ export default function ProposalsPage() {
       </div>
 
       {/* Main area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className={`${editing ? "flex" : "hidden lg:flex"} flex-1 flex-col overflow-hidden`}>
         {editing ? (
           <>
             {/* Toolbar */}
-            <div className="flex items-center justify-between border-b px-5 py-3">
-              <div className="flex items-center gap-3">
-                <button onClick={() => setEditing(null)} className="rounded-md border px-2 py-1.5 text-xs hover:bg-gray-50" title="Volver">← Atrás</button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 md:px-5 py-3">
+              <div className="flex items-center gap-2">
+                <button onClick={() => setEditing(null)} className="rounded-md border px-2.5 py-1.5 text-xs hover:bg-gray-50 whitespace-nowrap" title="Volver">← Atrás</button>
                 <select value={editing.status} onChange={(e) => updateProposal({ ...editing, status: e.target.value as Proposal["status"] })} className={`rounded-full px-2 py-0.5 text-xs font-medium border-0 ${STATUS_STYLES[editing.status]}`}>
                   {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button onClick={() => setPreviewing(previewing ? null : editing)} className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-gray-50">
                   <Eye className="h-3.5 w-3.5" />{previewing ? "Editar" : "Vista previa"}
                 </button>
@@ -500,7 +500,7 @@ export default function ProposalsPage() {
             </div>
 
             {/* Editor or Preview */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-6">
               {previewing ? (
                 /* Preview mode */
                 <div ref={printRef} className="mx-auto max-w-2xl">
@@ -581,7 +581,7 @@ export default function ProposalsPage() {
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium">Total / Inversión</label>
-                    <DeferredInput value={editing.total} onCommit={v => !editing.locked && updateProposal({ ...editing, total: v })} readOnly={editing.locked} placeholder="$10,000 USD" className={`w-48 rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand ${editing.locked ? "bg-gray-50 cursor-not-allowed opacity-70" : ""}`} />
+                    <DeferredInput value={editing.total} onCommit={v => !editing.locked && updateProposal({ ...editing, total: v })} readOnly={editing.locked} placeholder="$10,000 USD" className={`w-full sm:w-48 rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand ${editing.locked ? "bg-gray-50 cursor-not-allowed opacity-70" : ""}`} />
                   </div>
 
                   {/* Logo & Signature */}
@@ -634,7 +634,7 @@ export default function ProposalsPage() {
                   {/* Tracking, UTM, Password */}
                   <div className="rounded-lg border bg-gray-50 p-4 space-y-3">
                     <h4 className="text-xs font-semibold uppercase text-muted-foreground">Tracking & Seguridad</h4>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="mb-1 block text-xs font-medium">Enviada por canal</label>
                         <select value={editing.sentVia} onChange={(e) => updateProposal({ ...editing, sentVia: e.target.value })} className="w-full rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none">
@@ -651,7 +651,7 @@ export default function ProposalsPage() {
                         <input value={editing.password} onChange={(e) => updateProposal({ ...editing, password: e.target.value })} placeholder="Sin contraseña" className="w-full rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none" />
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div><label className="mb-1 block text-[10px] font-medium">utm_source</label><input value={editing.utm?.source ?? ""} onChange={(e) => updateProposal({ ...editing, utm: { ...(editing.utm || { source: "", medium: "", campaign: "" }), source: e.target.value } })} placeholder="crm" className="w-full rounded border px-2 py-1.5 text-xs" /></div>
                       <div><label className="mb-1 block text-[10px] font-medium">utm_medium</label><input value={editing.utm?.medium ?? ""} onChange={(e) => updateProposal({ ...editing, utm: { ...(editing.utm || { source: "", medium: "", campaign: "" }), medium: e.target.value } })} placeholder="email" className="w-full rounded border px-2 py-1.5 text-xs" /></div>
                       <div><label className="mb-1 block text-[10px] font-medium">utm_campaign</label><input value={editing.utm?.campaign ?? ""} onChange={(e) => updateProposal({ ...editing, utm: { ...(editing.utm || { source: "", medium: "", campaign: "" }), campaign: e.target.value } })} placeholder="propuestas_julio" className="w-full rounded border px-2 py-1.5 text-xs" /></div>
@@ -717,7 +717,7 @@ export default function ProposalsPage() {
                       )}
                       {/* Media buttons */}
                       {!editing.locked && (
-                      <div className="mt-2 flex items-center gap-2">
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
                         <label className="flex cursor-pointer items-center gap-1 rounded border px-2 py-1 text-xs text-muted-foreground hover:bg-gray-50">
                           <Image className="h-3.5 w-3.5" />Imagen
                           <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFileUpload(section.id, f, "image"); e.target.value = ""; }} />
@@ -738,9 +738,9 @@ export default function ProposalsPage() {
                       {(section.buttons || []).length > 0 && (
                         <div className="mt-2 space-y-1.5">
                           {(section.buttons || []).map(btn => (
-                            <div key={btn.id} className="flex items-center gap-2 rounded border px-2 py-1.5">
+                            <div key={btn.id} className="flex flex-wrap items-center gap-2 rounded border px-2 py-1.5">
                               <input value={btn.label} onChange={e => updateButton(section.id, btn.id, "label", e.target.value)} placeholder="Texto" className="w-28 rounded border px-2 py-1 text-[10px] focus:border-brand focus:outline-none" />
-                              <input value={btn.url} onChange={e => updateButton(section.id, btn.id, "url", e.target.value)} placeholder="URL destino" className="flex-1 rounded border px-2 py-1 text-[10px] focus:border-brand focus:outline-none" />
+                              <input value={btn.url} onChange={e => updateButton(section.id, btn.id, "url", e.target.value)} placeholder="URL destino" className="min-w-0 flex-1 rounded border px-2 py-1 text-[10px] focus:border-brand focus:outline-none" />
                               <input type="color" value={btn.color} onChange={e => updateButton(section.id, btn.id, "color", e.target.value)} className="h-6 w-6 rounded border cursor-pointer" />
                               <button onClick={() => removeButton(section.id, btn.id)} className="text-muted-foreground hover:text-red-500"><X className="h-3 w-3" /></button>
                             </div>
