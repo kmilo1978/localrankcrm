@@ -78,7 +78,11 @@ export default function WhatsAppSettingsPage() {
     setTimeout(() => setCopied(null), 2000);
   }
 
-  const webhookUrl = typeof window !== "undefined" ? `${window.location.origin}/api/webhooks/wa/${config.webhookVerifyToken || "[tu-token]"}` : "";
+  const [origin, setOrigin] = useState("");
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+  const webhookUrl = origin ? `${origin}/api/webhooks/wa/${config.webhookVerifyToken || "[tu-token]"}` : "";
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

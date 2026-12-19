@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { AlertTriangle, Download, Upload, Trash2, UserX } from "lucide-react";
 import { BiometricLockSettingsCard } from "@/components/biometric-lock";
 import { PwaInstallButton } from "@/components/pwa-provider";
@@ -9,7 +9,18 @@ export default function AccountSettingsPage() {
   const [confirmText, setConfirmText] = useState("");
   const [deleted, setDeleted] = useState(false);
   const [importStatus, setImportStatus] = useState("");
+  const [hasPin, setHasPin] = useState(false);
+  const [backupSchedule, setBackupSchedule] = useState("off");
+  const [backupPerms, setBackupPerms] = useState<Record<string, string>>({});
   const importRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      setHasPin(Boolean(localStorage.getItem("localrank_module_pin")));
+      setBackupSchedule(localStorage.getItem("localrank_backup_schedule") || "off");
+      setBackupPerms(JSON.parse(localStorage.getItem("localrank_backup_permissions") || "{}") as Record<string, string>);
+    } catch {}
+  }, []);
 
   function handleImportData(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -136,19 +147,40 @@ export default function AccountSettingsPage() {
       <div className="rounded-lg border p-5">
         <h4 className="text-sm font-semibold mb-1 flex items-center gap-2">🔐 PIN de seguridad</h4>
         <p className="text-xs text-muted-foreground mb-3">Protege módulos sensibles (Bóveda, Cartera) con un PIN. Se pide al entrar a esos módulos.</p>
-        {(() => {
-          const hasPin = typeof window !== "undefined" && !!localStorage.getItem("localrank_module_pin");
-          return (
-            <div className="flex gap-2 items-end">
-              <div className="flex-1">
-                <label className="text-xs font-medium text-muted-foreground">PIN (4-6 dígitos)</label>
-                <input id="pin-input" type="password" maxLength={6} placeholder={hasPin ? "••••" : "Ej: 1234"} className="w-full rounded border px-3 py-2 text-sm font-mono mt-1 focus:border-brand focus:outline-none" />
-              </div>
-              <button onClick={() => { const inp = document.getElementById("pin-input") as HTMLInputElement; if (inp?.value && inp.value.length >= 4) { localStorage.setItem("localrank_module_pin", inp.value); inp.value = ""; alert("PIN configurado ✓"); } }} className="rounded bg-brand px-4 py-2 text-sm text-white hover:bg-brand-hover">{hasPin ? "Cambiar" : "Configurar"}</button>
-              {hasPin && <button onClick={() => { localStorage.removeItem("localrank_module_pin"); alert("PIN eliminado"); }} className="rounded border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50">Quitar</button>}
-            </div>
-          );
-        })()}
+        <div className="flex gap-2 items-end">
+          <div className="flex-1">
+            <label className="text-xs font-medium text-muted-foreground">PIN (4-6 dígitos)</label>
+            <input id="pin-input" type="password" maxLength={6} placeholder={hasPin ? "••••" : "Ej: 1234"} className="w-full rounded border px-3 py-2 text-sm font-mono mt-1 focus:border-brand focus:outline-none" />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const inp = document.getElementById("pin-input") as HTMLInputElement;
+              if (inp?.value && inp.value.length >= 4) {
+                localStorage.setItem("localrank_module_pin", inp.value);
+                setHasPin(true);
+                inp.value = "";
+                setImportStatus("PIN configurado ✓");
+              }
+            }}
+            className="rounded bg-brand px-4 py-2 text-sm text-white hover:bg-brand-hover"
+          >
+            {hasPin ? "Cambiar" : "Configurar"}
+          </button>
+          {hasPin && (
+            <button
+              type="button"
+              onClick={() => {
+                localStorage.removeItem("localrank_module_pin");
+                setHasPin(false);
+                setImportStatus("PIN eliminado");
+              }}
+              className="rounded border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+            >
+              Quitar
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Export & Import Data */}
@@ -181,12 +213,20 @@ export default function AccountSettingsPage() {
                 { value: "daily", label: "Diario" },
                 { value: "weekly", label: "Semanal" },
                 { value: "monthly", label: "Mensual" },
-              ].map(opt => {
-                const current = typeof window !== "undefined" ? localStorage.getItem("localrank_backup_schedule") || "off" : "off";
-                return (
-                  <button key={opt.value} onClick={() => { localStorage.setItem("localrank_backup_schedule", opt.value); setImportStatus(`Backup ${opt.value === "off" ? "desactivado" : `programado: ${opt.label}`}`); }} className={`rounded-full px-3 py-1.5 text-[10px] font-medium ${current === opt.value ? "bg-blue-600 text-white" : "border border-blue-200 text-blue-700 hover:bg-blue-100"}`}>{opt.label}</button>
-                );
-              })}
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem("localrank_backup_schedule", opt.value);
+                    setBackupSchedule(opt.value);
+                    setImportStatus(`Backup ${opt.value === "off" ? "desactivado" : `programado: ${opt.label}`}`);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-[10px] font-medium ${backupSchedule === opt.value ? "bg-blue-600 text-white" : "border border-blue-200 text-blue-700 hover:bg-blue-100"}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -198,23 +238,28 @@ export default function AccountSettingsPage() {
                 { key: "export", label: "Exportar datos", desc: "Quién puede descargar backups" },
                 { key: "import", label: "Restaurar datos", desc: "Quién puede restaurar un backup (sobreescribe)" },
                 { key: "drive", label: "Sincronizar Drive", desc: "Quién puede subir/bajar de Google Drive" },
-              ].map(perm => {
-                const current = typeof window !== "undefined" ? JSON.parse(localStorage.getItem("localrank_backup_permissions") || "{}") : {};
-                return (
-                  <div key={perm.key} className="flex items-center justify-between rounded border border-blue-100 px-3 py-2">
-                    <div>
-                      <p className="text-xs font-medium">{perm.label}</p>
-                      <p className="text-[9px] text-muted-foreground">{perm.desc}</p>
-                    </div>
-                    <select defaultValue={current[perm.key] || "owner"} onChange={e => { const perms = JSON.parse(localStorage.getItem("localrank_backup_permissions") || "{}"); perms[perm.key] = e.target.value; localStorage.setItem("localrank_backup_permissions", JSON.stringify(perms)); }} className="rounded border px-2 py-1 text-[10px]">
-                      <option value="owner">Solo propietario</option>
-                      <option value="admin">Admin+</option>
-                      <option value="manager">Manager+</option>
-                      <option value="all">Todos</option>
-                    </select>
+              ].map((perm) => (
+                <div key={perm.key} className="flex items-center justify-between rounded border border-blue-100 px-3 py-2">
+                  <div>
+                    <p className="text-xs font-medium">{perm.label}</p>
+                    <p className="text-[9px] text-muted-foreground">{perm.desc}</p>
                   </div>
-                );
-              })}
+                  <select
+                    value={backupPerms[perm.key] || "owner"}
+                    onChange={(e) => {
+                      const next = { ...backupPerms, [perm.key]: e.target.value };
+                      setBackupPerms(next);
+                      localStorage.setItem("localrank_backup_permissions", JSON.stringify(next));
+                    }}
+                    className="rounded border px-2 py-1 text-[10px]"
+                  >
+                    <option value="owner">Solo propietario</option>
+                    <option value="admin">Admin+</option>
+                    <option value="manager">Manager+</option>
+                    <option value="all">Todos</option>
+                  </select>
+                </div>
+              ))}
             </div>
           </div>
 
