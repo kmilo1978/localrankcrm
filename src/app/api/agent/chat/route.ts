@@ -107,7 +107,7 @@ Cuando el usuario te PIDA ejecutar una o varias acciones (crear, guardar, agrega
 • Agregar nota interna privada a un chat: {"type":"add_internal_note","contactName":"...","text":"..."}
 • Crear regla de asignación automática: {"type":"create_routing_rule","name":"...","field":"canal|prioridad|etiqueta|fuente","condition":"es igual a|contiene","value":"...","method":"round_robin|least_loaded|specific","assignTo":"Equipo completo|nombre","team":"Ventas|Soporte"}
 • Actualizar política SLA: {"type":"update_sla_policy","priority":"low|normal|high|urgent","firstResponseMinutes":15,"resolutionMinutes":120,"enabled":true}
-• Ir a una pantalla del CRM: {"type":"navigate","route":"dashboard|inbox|omnichannel|macros|support-settings|help-center|routing|audit|labels|integrations|contacts|companies|pipeline|tasks|notes|reminders|calendar|networking|analytics"}
+• Ir a una pantalla del CRM (no incluye Bóveda por seguridad): {"type":"navigate","route":"dashboard|inbox|omnichannel|macros|support-settings|help-center|routing|audit|labels|integrations|contacts|companies|pipeline|tasks|notes|reminders|calendar|networking|proposals|projects|cartera|subscriptions|ocr|cold-contacts|suppliers|checklists|focus|todo|templates|sequences|flows|automations|forms|lead-finder|email-finder|enrichment|social|social-outreach|radar|linkedin|files|backup|team|workspaces|analytics"}
 
 REGLAS DE ACCIONES:
 - Solo ejecuta acciones si el usuario EXPLÍCITAMENTE lo pide (crear, guardar, agregar, anotar, cambiar, resolver, posponer, asignar, completar, archivar, abrir, llévame, ir a, muéstrame).
@@ -294,6 +294,39 @@ function buildDataSummary(ctx: Record<string, unknown>): string {
     for (const m of macros.slice(0, 20)) {
       const mac = m as Record<string, unknown>;
       sections.push(`• ${mac.shortcut || "/"} - ${mac.title || "Macro"} | Categoría: ${mac.category || "General"} | Usos: ${mac.usageCount || 0}`);
+    }
+  }
+
+  // Networking IA: tarjetas digitales, QR dinámicos, NFC, eventos y capturas
+  const dCards = Array.isArray(ctx.digitalCards) ? ctx.digitalCards : [];
+  const dQrs = Array.isArray(ctx.dynamicQrs) ? ctx.dynamicQrs : [];
+  const dNfc = Array.isArray(ctx.nfcCards) ? ctx.nfcCards : [];
+  const dEvents = Array.isArray(ctx.networkingEvents) ? ctx.networkingEvents : [];
+  const dCaps = Array.isArray(ctx.networkingCaptures) ? ctx.networkingCaptures : [];
+  if (dCards.length > 0 || dQrs.length > 0 || dNfc.length > 0 || dEvents.length > 0 || dCaps.length > 0) {
+    sections.push(`\nNETWORKING IA (${dCards.length} tarjetas, ${dQrs.length} QR, ${dNfc.length} NFC, ${dEvents.length} eventos, ${dCaps.length} capturas):`);
+    for (const c of dCards.slice(0, 15)) {
+      const card = c as Record<string, unknown>;
+      sections.push(`• Tarjeta: ${card.name || card.slug} (/c/${card.slug}) | Vistas: ${card.views || 0} | vCard: ${card.vcardDownloads || 0} | Leads: ${card.leadsCaptured || 0}`);
+    }
+    for (const q of dQrs.slice(0, 15)) {
+      const qr = q as Record<string, unknown>;
+      sections.push(`• QR: ${qr.label || qr.code} | Escaneos: ${qr.scans || 0} | Leads: ${qr.conversions || 0} | Campaña: ${qr.utmCampaign || "—"}`);
+    }
+    for (const n of dNfc.slice(0, 15)) {
+      const nfc = n as Record<string, unknown>;
+      sections.push(`• NFC: ${nfc.label || nfc.code} | Toques: ${nfc.taps || 0} | Leads: ${nfc.conversions || 0}`);
+    }
+    for (const ev of dEvents.slice(0, 15)) {
+      const e = ev as Record<string, unknown>;
+      const budget = Number(e.budget) || 0;
+      const revenue = Number(e.revenue) || 0;
+      const roi = budget > 0 ? `${Math.round(((revenue - budget) / budget) * 100)}%` : "N/A";
+      sections.push(`• Evento: ${e.name} (${e.date || ""}) | Estado: ${e.status} | Inversión: $${budget} | Ventas: $${revenue} | Cierres: ${e.salesCount || 0} | ROI: ${roi}`);
+    }
+    for (const cap of dCaps.slice(0, 20)) {
+      const cp = cap as Record<string, unknown>;
+      sections.push(`• Captura: ${cp.name} | Fuente: ${cp.source} | Empresa: ${cp.company || "—"} | Tel: ${cp.phone || "—"} | Web: ${cp.website || "—"}`);
     }
   }
 

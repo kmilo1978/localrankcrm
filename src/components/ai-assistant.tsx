@@ -8,6 +8,13 @@ import { loadTags } from "@/lib/tags";
 import { getActiveClientAiConfig } from "@/lib/ai-client";
 import { executeAgentAction } from "@/lib/ai-agent-actions";
 import { loadAuditLogs, loadHelpArticles, loadMacros, loadRoutingRules, loadSlaPolicies } from "@/lib/support-store";
+import {
+  loadDigitalCards,
+  loadDynamicQrs,
+  loadNetworkingCaptures,
+  loadNetworkingEvents,
+  loadNfcCards,
+} from "@/lib/networking-store";
 
 type ActionLink = { href: string; label: string };
 
@@ -86,6 +93,11 @@ function getCrmContext(): Record<string, unknown> {
     tasks: trimItems(loadFromStorage("tasks", []), 20),
     suppliers: trimItems(loadFromStorage("suppliers", []), 20),
     reminders: trimItems(loadFromStorage("reminders_v2", []), 15),
+    digitalCards: trimItems(loadDigitalCards(), 20),
+    dynamicQrs: trimItems(loadDynamicQrs(), 25),
+    nfcCards: trimItems(loadNfcCards(), 20),
+    networkingEvents: trimItems(loadNetworkingEvents(), 20),
+    networkingCaptures: trimItems(loadNetworkingCaptures(), 30),
   };
 }
 
