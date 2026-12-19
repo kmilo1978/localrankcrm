@@ -25,6 +25,9 @@ const TABS = [
   { href: "/preview/settings/team", label: "Equipo" },
   { href: "/preview/settings/account", label: "Cuenta" },
   { href: "/preview/settings/credentials", label: "Credenciales" },
+  // Ayuda
+  { href: "/preview/settings/docs", label: "Documentación" },
+  { href: "/preview/settings/suggestions", label: "Sugerencias" },
 ] as const;
 
 export default function PreviewSettingsLayout({
