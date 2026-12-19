@@ -14,16 +14,29 @@ function safeEqual(a: string, b: string): boolean {
 
 function checkMcpAuth(req: NextRequest): boolean {
   const expected = process.env.MCP_API_KEY?.trim();
-  if (!expected) return false;
+  const expectedConnector = process.env.MCP_CONNECTOR_KEY?.trim();
+  if (!expected && !expectedConnector) return false;
+
+  const matchesAny = (candidate: string) => {
+    if (!candidate) return false;
+    if (expected && safeEqual(candidate, expected)) return true;
+    if (expectedConnector && safeEqual(candidate, expectedConnector)) return true;
+    return false;
+  };
 
   const headerKey = req.headers.get("x-mcp-api-key")?.trim();
-  if (headerKey && safeEqual(headerKey, expected)) return true;
+  if (headerKey && matchesAny(headerKey)) return true;
 
   const auth = req.headers.get("authorization")?.trim() || "";
   if (auth.toLowerCase().startsWith("bearer ")) {
     const token = auth.slice(7).trim();
-    if (token && safeEqual(token, expected)) return true;
+    if (token && matchesAny(token)) return true;
   }
+
+  // Fallback for claude.ai custom connectors (no custom header field in UI)
+  const queryKey = req.nextUrl.searchParams.get("key")?.trim();
+  if (queryKey && matchesAny(queryKey)) return true;
+
   return false;
 }
 
@@ -471,7 +484,7 @@ export async function GET() {
     ok: true,
     name: "localrank-crm-mcp",
     version: "1.0.0",
-    configured: Boolean(process.env.MCP_API_KEY?.trim()),
+    configured: Boolean(process.env.MCP_API_KEY?.trim() || process.env.MCP_CONNECTOR_KEY?.trim()),
     protocol: "JSON-RPC 2.0 (MCP)",
     authHeader: "x-mcp-api-key (o Authorization: Bearer)",
     toolsCount: MCP_TOOLS.length,
@@ -480,7 +493,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  if (!process.env.MCP_API_KEY?.trim()) {
+  if (!process.env.MCP_API_KEY?.trim() && !process.env.MCP_CONNECTOR_KEY?.trim()) {
     return NextResponse.json(
       {
         jsonrpc: "2.0",
