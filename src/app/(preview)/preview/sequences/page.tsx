@@ -10,7 +10,7 @@ const CHANNELS = ["Email", "WhatsApp", "LinkedIn", "SMS", "Llamada", "Telegram"]
 const DELAYS = ["Inmediato", "30 min", "1 hora", "4 horas", "12 horas", "1 día", "2 días", "3 días", "5 días", "7 días", "14 días"];
 
 const SEED: Sequence[] = [
-  { id: "sq1", name: "Outbound B2B — Tech", active: true, enrolled: 120, completed: 45, replied: 28, bounced: 5, createdAt: "2026-07-01", steps: [
+  { id: "sq1", name: "Outbound B2B — Tech (plantilla)", active: false, enrolled: 0, completed: 0, replied: 0, bounced: 0, createdAt: "2026-07-01", steps: [
     { id: "st1", channel: "LinkedIn", action: "Enviar conexión + nota", delay: "Inmediato", subject: "Conexión con nota personalizada", stopOnReply: true },
     { id: "st2", channel: "Email", action: "Email frío personalizado", delay: "2 días", subject: "{{nombre}}, una idea para {{empresa}}", stopOnReply: true },
     { id: "st3", channel: "LinkedIn", action: "Follow-up mensaje", delay: "3 días", subject: "Seguimiento si aceptó conexión", stopOnReply: true },
@@ -18,7 +18,7 @@ const SEED: Sequence[] = [
     { id: "st5", channel: "WhatsApp", action: "Mensaje corto", delay: "5 días", subject: "Hola {{nombre}}, ¿viste mi email?", stopOnReply: true },
     { id: "st6", channel: "Llamada", action: "Llamar directo", delay: "2 días", subject: "Llamada de 2 min — last touch", stopOnReply: false },
   ]},
-  { id: "sq2", name: "Nurture — Inbound leads", active: true, enrolled: 85, completed: 62, replied: 34, bounced: 2, createdAt: "2026-06-15", steps: [
+  { id: "sq2", name: "Nurture — Inbound leads (plantilla)", active: false, enrolled: 0, completed: 0, replied: 0, bounced: 0, createdAt: "2026-06-15", steps: [
     { id: "st7", channel: "Email", action: "Bienvenida + recurso gratis", delay: "Inmediato", subject: "Gracias por descargar — tu recurso", stopOnReply: false },
     { id: "st8", channel: "WhatsApp", action: "Saludo personal", delay: "1 hora", subject: "Hola, soy {{agente}} de LocalRank", stopOnReply: true },
     { id: "st9", channel: "Email", action: "Caso de éxito", delay: "3 días", subject: "Cómo {{cliente}} logró +40% ventas", stopOnReply: true },
@@ -46,6 +46,12 @@ export default function SequencesPage() {
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-5xl">
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+          <p className="font-semibold">Modo diseño / planificación de cadencias</p>
+          <p className="mt-0.5">
+            Aquí puedes organizar y guardar tus secuencias multicanal (Email, WhatsApp, LinkedIn, llamadas). <strong>Todavía no envía mensajes automáticamente</strong>; úsalo como guía de seguimiento comercial.
+          </p>
+        </div>
         <div className="mb-6 flex items-center justify-between">
           <div><h1 className="text-2xl font-bold flex items-center gap-2"><GitBranch className="h-6 w-6 text-brand" />Secuencias Multicanal</h1><p className="text-sm text-muted-foreground">Cadenas automatizadas: email → WhatsApp → LinkedIn → llamada con delays y stop-on-reply.</p></div>
           <button onClick={() => setShowNew(true)} className="flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Plus className="h-4 w-4" />Nueva</button>

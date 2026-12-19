@@ -13,17 +13,12 @@ const FIELDS = ["lead_score", "etiqueta", "canal_origen", "ciudad", "industria",
 const OPERATORS = ["es igual a", "contiene", "mayor que", "menor que", "no está vacío", "está vacío"];
 
 const SEED: Automation[] = [
-  { id: "au1", name: "Onboarding automático", trigger: "Nuevo contacto creado", conditions: [{ field: "canal_origen", operator: "es igual a", value: "formulario" }], actions: [{ id: "a1", type: "Enviar WhatsApp", config: "Plantilla: Bienvenida" }, { id: "a2", type: "Asignar etiqueta", config: "Nuevo lead" }, { id: "a3", type: "Crear tarea", config: "Llamar en 24h" }], active: true, runs: 245, lastRun: "Hace 2h", failures: 3 },
-  { id: "au2", name: "Follow-up sin respuesta", trigger: "Sin respuesta X días", conditions: [{ field: "ultimo_contacto_dias", operator: "mayor que", value: "3" }], actions: [{ id: "a4", type: "Enviar Email", config: "Template: Seguimiento" }, { id: "a5", type: "Esperar X tiempo", config: "48 horas" }, { id: "a6", type: "Enviar WhatsApp", config: "Recordatorio amigable" }], active: true, runs: 89, lastRun: "Hace 5h", failures: 1 },
-  { id: "au3", name: "Lead caliente → Pipeline", trigger: "Lead score cambia", conditions: [{ field: "lead_score", operator: "mayor que", value: "80" }], actions: [{ id: "a7", type: "Mover a etapa", config: "Calificación" }, { id: "a8", type: "Notificar equipo", config: "Slack: #ventas" }, { id: "a9", type: "Asignar responsable", config: "Round Robin" }], active: false, runs: 34, lastRun: "Ayer", failures: 0 },
+  { id: "au1", name: "Onboarding automático (plantilla)", trigger: "Nuevo contacto creado", conditions: [{ field: "canal_origen", operator: "es igual a", value: "formulario" }], actions: [{ id: "a1", type: "Enviar WhatsApp", config: "Plantilla: Bienvenida" }, { id: "a2", type: "Asignar etiqueta", config: "Nuevo lead" }, { id: "a3", type: "Crear tarea", config: "Llamar en 24h" }], active: false, runs: 0, lastRun: "Nunca", failures: 0 },
+  { id: "au2", name: "Follow-up sin respuesta (plantilla)", trigger: "Sin respuesta X días", conditions: [{ field: "ultimo_contacto_dias", operator: "mayor que", value: "3" }], actions: [{ id: "a4", type: "Enviar Email", config: "Template: Seguimiento" }, { id: "a5", type: "Esperar X tiempo", config: "48 horas" }, { id: "a6", type: "Enviar WhatsApp", config: "Recordatorio amigable" }], active: false, runs: 0, lastRun: "Nunca", failures: 0 },
+  { id: "au3", name: "Lead caliente → Pipeline (plantilla)", trigger: "Lead score cambia", conditions: [{ field: "lead_score", operator: "mayor que", value: "80" }], actions: [{ id: "a7", type: "Mover a etapa", config: "Calificación" }, { id: "a8", type: "Notificar equipo", config: "Slack: #ventas" }, { id: "a9", type: "Asignar responsable", config: "Round Robin" }], active: false, runs: 0, lastRun: "Nunca", failures: 0 },
 ];
 
-const LOGS = [
-  { id: "l1", automation: "Onboarding automático", status: "success", contact: "María García", time: "Hace 2h", detail: "WhatsApp enviado + etiqueta asignada" },
-  { id: "l2", automation: "Follow-up sin respuesta", status: "success", contact: "Roberto Méndez", time: "Hace 5h", detail: "Email enviado, esperando 48h" },
-  { id: "l3", automation: "Onboarding automático", status: "error", contact: "Lead #4521", time: "Hace 8h", detail: "Error: número inválido" },
-  { id: "l4", automation: "Lead caliente → Pipeline", status: "success", contact: "Carlos Ruiz", time: "Ayer", detail: "Movido a Calificación, notificación enviada" },
-];
+const LOGS: Array<{ id: string; automation: string; status: "success" | "error"; contact: string; time: string; detail: string }> = [];
 
 export default function AutomationsPage() {
   const [automations, setAutomations] = useState<Automation[]>([]);
@@ -46,6 +41,12 @@ export default function AutomationsPage() {
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-5xl">
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+          <p className="font-semibold">Modo diseño / plantillas (aún sin ejecución automática)</p>
+          <p className="mt-0.5">
+            Aquí puedes diseñar y guardar tus reglas de automatización, pero <strong>todavía no se disparan solas en segundo plano</strong>. Las reglas que sí se ejecutan automáticamente hoy están en <strong>Lead Routing</strong> (asignación de chats).
+          </p>
+        </div>
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2"><Zap className="h-6 w-6 text-brand" />Automatizaciones</h1>
@@ -152,7 +153,11 @@ export default function AutomationsPage() {
           <div className="rounded-lg border bg-white overflow-hidden">
             <div className="px-4 py-3 border-b bg-gray-50"><h4 className="text-sm font-semibold">Historial de ejecuciones</h4></div>
             <div className="divide-y">
-              {LOGS.map((log) => (
+              {LOGS.length === 0 ? (
+                <div className="px-4 py-10 text-center text-xs text-muted-foreground">
+                  Aún no hay ejecuciones automáticas registradas. Esta pantalla funciona hoy como diseñador de plantillas.
+                </div>
+              ) : LOGS.map((log) => (
                 <div key={log.id} className="flex items-center gap-3 px-4 py-3">
                   {log.status === "success" ? <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" /> : <XCircle className="h-4 w-4 text-red-500 shrink-0" />}
                   <div className="flex-1 min-w-0">

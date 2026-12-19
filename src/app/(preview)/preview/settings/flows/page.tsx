@@ -52,6 +52,12 @@ export default function FlowsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+        <p className="font-semibold">Esta vista se consolidó en Secuencias</p>
+        <p className="mt-0.5">
+          Para evitar duplicados, ahora puedes planear tus cadencias multicanal directamente en <strong>Automatización &amp; IA → Secuencias</strong>. Esta pantalla solo sirve como plantilla y no envía mensajes automáticamente.
+        </p>
+      </div>
       <div>
         <h3 className="text-lg font-semibold flex items-center gap-2"><GitBranch className="h-5 w-5 text-brand" />Flows — Estrategia Multicanal</h3>
         <p className="mt-1 text-sm text-muted-foreground">Crea secuencias automáticas que combinan WhatsApp, Email, SMS, LinkedIn y más.</p>

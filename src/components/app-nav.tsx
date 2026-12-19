@@ -107,7 +107,6 @@ const NAV_CATEGORIES: NavCategory[] = [
   { label: "Automatización & IA", items: [
     { href: "/automations", label: "Automatizaciones", icon: Zap },
     { href: "/sequences", label: "Secuencias", icon: GitBranch },
-    { href: "/flows", label: "Flows", icon: GitBranch },
     { href: "/lead-routing", label: "Lead Routing", icon: GitBranch },
     { href: "/scoring", label: "Scoring", icon: Star },
     { href: "/ai-quoter", label: "Cotizador IA", icon: FileText },
