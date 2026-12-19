@@ -1,251 +1,437 @@
 "use client";
-import { useState } from "react";
-import { Bot, Building2, CheckCircle2, ClipboardCopy, Download, Filter, Globe, Linkedin, Mail, MapPin, Phone, Plus, Search, Sparkles, Users, Zap } from "lucide-react";
-import { generateId } from "@/lib/local-storage";
-import { exportToCSV } from "@/lib/email-tools";
 
-type Lead = {
+import { useEffect, useMemo, useState } from "react";
+import {
+  Building2,
+  ClipboardCopy,
+  Download,
+  ExternalLink,
+  Mail,
+  MapPin,
+  Phone,
+  Plus,
+  Search,
+  Sparkles,
+  Users,
+} from "lucide-react";
+import { generateId, loadFromStorage, saveToStorage } from "@/lib/local-storage";
+import { exportToCSV } from "@/lib/email-tools";
+import { crmAI, isAiConfigured, isAnyAiConfigured } from "@/lib/ai-client";
+
+type UnifiedLead = {
   id: string;
+  source: "Contactos" | "Prospección" | "Proveedores" | "LinkedIn";
   name: string;
-  title: string;
+  role: string;
   company: string;
-  industry: string;
+  category: string;
   location: string;
   email: string;
   phone: string;
-  linkedin: string;
-  verified: boolean;
-  score: number;
+  website: string;
 };
 
-// Simulated B2B database
-const LEAD_DATABASE: Lead[] = [
-  { id: "lf1", name: "Carlos Ruiz", title: "CTO", company: "TechCorp Solutions", industry: "Software", location: "Medellín, Colombia", email: "carlos@techcorp.com", phone: "+52 55 1234 5678", linkedin: "linkedin.com/in/cruiz", verified: true, score: 95 },
-  { id: "lf2", name: "María García", title: "VP Operations", company: "LogiNext International", industry: "Logística", location: "Miami, USA", email: "maria@loginext.io", phone: "+1 305 555 0123", linkedin: "linkedin.com/in/mgarcia", verified: true, score: 82 },
-  { id: "lf3", name: "Roberto Méndez", title: "Director Marketing", company: "MediaGroup Digital", industry: "Marketing", location: "Guadalajara, México", email: "roberto@mediagroup.mx", phone: "+52 33 9876 5432", linkedin: "linkedin.com/in/rmendez", verified: true, score: 78 },
-  { id: "lf4", name: "Ana Torres", title: "CEO", company: "InnovateLab", industry: "Tecnología", location: "Bogotá, Colombia", email: "ana@innovatelab.co", phone: "+57 310 555 1234", linkedin: "linkedin.com/in/atorres", verified: true, score: 88 },
-  { id: "lf5", name: "Diego Morales", title: "Sales Director", company: "RetailMax", industry: "Retail", location: "Ciudad de México", email: "diego@retailmax.com.mx", phone: "+52 55 4321 8765", linkedin: "linkedin.com/in/dmorales", verified: false, score: 65 },
-  { id: "lf6", name: "Laura Vega", title: "Head of Growth", company: "FinServ Partners", industry: "Fintech", location: "Buenos Aires, Argentina", email: "laura@finserv.com.ar", phone: "+54 11 5555 4321", linkedin: "linkedin.com/in/lvega", verified: true, score: 91 },
-  { id: "lf7", name: "Andrés Castillo", title: "CTO", company: "CloudNative Labs", industry: "Cloud Computing", location: "Medellín, Colombia", email: "andres@cloudnative.io", phone: "+57 300 123 4567", linkedin: "linkedin.com/in/acastillo", verified: true, score: 87 },
-  { id: "lf8", name: "Patricia Rojas", title: "VP Sales", company: "DataPulse AI", industry: "Inteligencia Artificial", location: "Santiago, Chile", email: "patricia@datapulse.ai", phone: "+56 9 8765 4321", linkedin: "linkedin.com/in/projas", verified: true, score: 93 },
-  { id: "lf9", name: "Fernando López", title: "Founder & CEO", company: "GreenTech Solutions", industry: "Sostenibilidad", location: "Lima, Perú", email: "fernando@greentech.pe", phone: "+51 999 888 777", linkedin: "linkedin.com/in/flopez", verified: false, score: 72 },
-  { id: "lf10", name: "Valentina Herrera", title: "Marketing Manager", company: "EduTech Pro", industry: "Educación", location: "Cali, Colombia", email: "valentina@edutechpro.co", phone: "+57 315 222 3333", linkedin: "linkedin.com/in/vherrera", verified: true, score: 76 },
-  { id: "lf11", name: "Santiago Muñoz", title: "Director Comercial", company: "Dental Group IPS", industry: "Salud", location: "Sabaneta, Colombia", email: "santiago@dentalgroup.co", phone: "+57 312 217 7371", linkedin: "linkedin.com/in/smunoz", verified: true, score: 84 },
-  { id: "lf12", name: "Camila Ríos", title: "Head of Product", company: "PropTech Latam", industry: "Real Estate Tech", location: "Medellín, Colombia", email: "camila@proptechlatam.com", phone: "+57 301 444 5555", linkedin: "linkedin.com/in/crios", verified: true, score: 89 },
-];
-
-const INDUSTRIES = ["Todos", "Software", "Logística", "Marketing", "Tecnología", "Retail", "Fintech", "Cloud Computing", "Inteligencia Artificial", "Salud", "Educación", "Real Estate Tech", "Sostenibilidad"];
-const LOCATIONS = ["Todos", "Colombia", "México", "USA", "Argentina", "Chile", "Perú"];
-const TITLES = ["Todos", "CEO", "CTO", "VP", "Director", "Head of", "Manager", "Founder"];
-
 export default function LeadFinderPage() {
-  const [aiQuery, setAiQuery] = useState("");
-  const [industry, setIndustry] = useState("Todos");
-  const [location, setLocation] = useState("Todos");
-  const [title, setTitle] = useState("Todos");
-  const [company, setCompany] = useState("");
-  const [results, setResults] = useState<Lead[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [showFilters, setShowFilters] = useState(false);
+  const [tab, setTab] = useState<"local" | "ai">("local");
+  const [allRecords, setAllRecords] = useState<UnifiedLead[]>([]);
+  const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [onlyWithContact, setOnlyWithContact] = useState(false);
+
+  // AI Prospector
+  const [targetRole, setTargetRole] = useState("");
+  const [targetIndustry, setTargetIndustry] = useState("");
+  const [targetCity, setTargetCity] = useState("Medellín, Colombia");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiPlan, setAiPlan] = useState("");
+  const [aiReady, setAiReady] = useState(false);
+
   const [toast, setToast] = useState("");
-  const [searching, setSearching] = useState(false);
 
-  function notify(m: string) { setToast(m); setTimeout(() => setToast(""), 2500); }
+  useEffect(() => {
+    const unified: UnifiedLead[] = [];
 
-  function searchByFilters() {
-    setSearching(true);
-    setTimeout(() => {
-      let filtered = [...LEAD_DATABASE];
-      if (industry !== "Todos") filtered = filtered.filter(l => l.industry.toLowerCase().includes(industry.toLowerCase()));
-      if (location !== "Todos") filtered = filtered.filter(l => l.location.toLowerCase().includes(location.toLowerCase()));
-      if (title !== "Todos") filtered = filtered.filter(l => l.title.toLowerCase().includes(title.toLowerCase()));
-      if (company.trim()) filtered = filtered.filter(l => l.company.toLowerCase().includes(company.toLowerCase()));
-      setResults(filtered);
-      setSearching(false);
-    }, 800);
-  }
+    const contacts = loadFromStorage<Array<Record<string, unknown>>>("contacts", []);
+    contacts
+      .filter((c) => !c.archived)
+      .forEach((c) => {
+        unified.push({
+          id: `ct_${String(c.id || generateId())}`,
+          source: "Contactos",
+          name: String(c.name || "Sin nombre"),
+          role: String(c.role || ""),
+          company: String(c.company || ""),
+          category: Array.isArray(c.tags) ? c.tags.join(", ") : "",
+          location: "",
+          email: String(c.email || ""),
+          phone: String(c.phone || ""),
+          website: "",
+        });
+      });
 
-  function searchByAI() {
-    if (!aiQuery.trim()) return;
-    setSearching(true);
-    setTimeout(() => {
-      const q = aiQuery.toLowerCase();
-      let filtered = [...LEAD_DATABASE];
-      // AI-like natural language parsing
-      if (q.includes("cto") || q.includes("tecn")) filtered = filtered.filter(l => l.title.includes("CTO") || l.industry.includes("Tech") || l.industry.includes("Software"));
-      else if (q.includes("vp") || q.includes("director") || q.includes("ventas") || q.includes("sales")) filtered = filtered.filter(l => l.title.includes("VP") || l.title.includes("Director") || l.title.includes("Sales"));
-      else if (q.includes("ceo") || q.includes("founder") || q.includes("fundador")) filtered = filtered.filter(l => l.title.includes("CEO") || l.title.includes("Founder"));
-      else if (q.includes("marketing") || q.includes("growth")) filtered = filtered.filter(l => l.title.includes("Marketing") || l.title.includes("Growth") || l.industry.includes("Marketing"));
-
-      if (q.includes("colombia") || q.includes("medellín") || q.includes("medellin") || q.includes("bogotá")) filtered = filtered.filter(l => l.location.includes("Colombia"));
-      else if (q.includes("méxico") || q.includes("mexico")) filtered = filtered.filter(l => l.location.includes("México"));
-      else if (q.includes("latam") || q.includes("latinoam")) { /* keep all latam */ }
-
-      if (q.includes("verificad")) filtered = filtered.filter(l => l.verified);
-      if (q.includes("alto score") || q.includes("caliente")) filtered = filtered.filter(l => l.score >= 85);
-
-      if (filtered.length === 0) filtered = LEAD_DATABASE.slice(0, 5); // Fallback
-      setResults(filtered.sort((a, b) => b.score - a.score));
-      setSearching(false);
-    }, 1200);
-  }
-
-  function toggleSelect(id: string) {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    setSelected(next);
-  }
-
-  function selectAll() { setSelected(new Set(results.map(r => r.id))); }
-  function deselectAll() { setSelected(new Set()); }
-
-  function exportSelected() {
-    const data = results.filter(r => selected.has(r.id));
-    if (data.length === 0) { notify("Selecciona leads para exportar"); return; }
-    exportToCSV(data.map(l => ({ nombre: l.name, cargo: l.title, empresa: l.company, industria: l.industry, ubicacion: l.location, email: l.email, telefono: l.phone, linkedin: l.linkedin, verificado: l.verified ? "Sí" : "No", score: l.score })), "leads-exportados");
-    notify(`${data.length} leads exportados como CSV`);
-  }
-
-  function sendToPipeline() {
-    const data = results.filter(r => selected.has(r.id));
-    if (data.length === 0) { notify("Selecciona leads primero"); return; }
-    const leads = JSON.parse(localStorage.getItem("localrank_pipeline_leads") || localStorage.getItem("pipeline_leads") || "[]");
-    data.forEach(l => {
-      if (!leads.some((x: { name: string }) => x.name === l.name)) {
-        leads.unshift({ id: generateId(), name: l.name, company: l.company, value: "$0", stageId: "s1" });
-      }
+    const cold = loadFromStorage<Array<Record<string, unknown>>>("cold_contacts", []);
+    cold.forEach((c) => {
+      unified.push({
+        id: `cc_${String(c.id || generateId())}`,
+        source: "Prospección",
+        name: String(c.name || "Sin nombre"),
+        role: "",
+        company: String(c.category || ""),
+        category: String(c.clase || c.category || ""),
+        location: String(c.address || ""),
+        email: "",
+        phone: String(c.phone || ""),
+        website: String(c.website || ""),
+      });
     });
-    localStorage.setItem("pipeline_leads", JSON.stringify(leads));
-    notify(`${data.length} leads enviados al Pipeline`);
+
+    const suppliers = loadFromStorage<Array<Record<string, unknown>>>("suppliers", []);
+    suppliers.forEach((s) => {
+      unified.push({
+        id: `sp_${String(s.id || generateId())}`,
+        source: "Proveedores",
+        name: String(s.contact || s.name || "Sin nombre"),
+        role: "Proveedor",
+        company: String(s.name || ""),
+        category: String(s.category || ""),
+        location: "",
+        email: String(s.email || ""),
+        phone: String(s.phone || ""),
+        website: String(s.website || ""),
+      });
+    });
+
+    const li = loadFromStorage<Array<{ id?: string; profile?: { name?: string; headline?: string; location?: string }; company?: { name?: string }; contact?: { email?: string; phone?: string } }>>("linkedin_profiles", []);
+    li.forEach((p) => {
+      unified.push({
+        id: `li_${String(p.id || generateId())}`,
+        source: "LinkedIn",
+        name: p.profile?.name || "Perfil LinkedIn",
+        role: p.profile?.headline || "",
+        company: p.company?.name || "",
+        category: "LinkedIn",
+        location: p.profile?.location || "",
+        email: p.contact?.email || "",
+        phone: p.contact?.phone || "",
+        website: "",
+      });
+    });
+
+    setAllRecords(unified);
+    setAiReady(isAiConfigured());
+    void isAnyAiConfigured().then((ok) => setAiReady(ok));
+  }, []);
+
+  function notify(m: string) {
+    setToast(m);
+    setTimeout(() => setToast(""), 2500);
   }
 
-  function sendToContacts() {
-    const data = results.filter(r => selected.has(r.id));
-    if (data.length === 0) { notify("Selecciona leads primero"); return; }
-    const contacts = JSON.parse(localStorage.getItem("localrank_contacts") || localStorage.getItem("contacts") || "[]");
-    data.forEach(l => {
-      if (!contacts.some((x: { email: string }) => x.email === l.email)) {
-        contacts.unshift({ id: generateId(), name: l.name, phone: l.phone, email: l.email, company: l.company, role: l.title, image: "", archived: false, createdAt: new Date().toISOString().split("T")[0]!, customFields: [{ id: generateId(), label: "LinkedIn", value: l.linkedin }], notes: [{ id: generateId(), content: `Importado desde Lead Finder. Score: ${l.score}. Industria: ${l.industry}`, createdAt: new Date().toISOString().split("T")[0]! }], reminders: [] });
-      }
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allRecords.filter((r) => {
+      if (sourceFilter !== "all" && r.source !== sourceFilter) return false;
+      if (onlyWithContact && !r.email && !r.phone) return false;
+      if (!q) return true;
+      return (
+        r.name.toLowerCase().includes(q) ||
+        r.company.toLowerCase().includes(q) ||
+        r.role.toLowerCase().includes(q) ||
+        r.category.toLowerCase().includes(q) ||
+        r.location.toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q) ||
+        r.phone.toLowerCase().includes(q)
+      );
     });
-    localStorage.setItem("contacts", JSON.stringify(contacts));
-    notify(`${data.length} leads enviados a Contactos`);
+  }, [allRecords, query, sourceFilter, onlyWithContact]);
+
+  function addToPipeline(lead: UnifiedLead) {
+    const leads = loadFromStorage<Array<Record<string, unknown>>>("leads", []);
+    const newLead = {
+      id: generateId(),
+      name: lead.name,
+      company: lead.company || lead.category,
+      value: "$0",
+      stageId: "s1",
+      source: lead.source,
+      temperature: "warm",
+      whatsapp: lead.phone,
+      email: lead.email,
+      notes: [],
+      reminders: [],
+    };
+    saveToStorage("leads", [newLead, ...leads]);
+    notify(`${lead.name} enviado al Pipeline`);
+  }
+
+  function exportResults() {
+    exportToCSV(
+      filtered.map((r) => ({
+        Origen: r.source,
+        Nombre: r.name,
+        Cargo: r.role,
+        Empresa: r.company,
+        Categoria: r.category,
+        Ubicacion: r.location,
+        Email: r.email,
+        Telefono: r.phone,
+        Web: r.website,
+      })),
+      "leads-busqueda-localrank"
+    );
+    notify(`Exportados ${filtered.length} registros a CSV`);
+  }
+
+  const linkedinXrayUrl = useMemo(() => {
+    const parts = [
+      "site:linkedin.com/in",
+      targetRole ? `"${targetRole}"` : "",
+      targetIndustry ? `"${targetIndustry}"` : "",
+      targetCity ? `"${targetCity}"` : "",
+    ].filter(Boolean);
+    return `https://www.google.com/search?q=${encodeURIComponent(parts.join(" "))}`;
+  }, [targetRole, targetIndustry, targetCity]);
+
+  const googleMapsUrl = useMemo(() => {
+    const q = [targetIndustry || targetRole, targetCity].filter(Boolean).join(" ");
+    return `https://www.google.com/maps/search/${encodeURIComponent(q || "empresas")}`;
+  }, [targetRole, targetIndustry, targetCity]);
+
+  async function generateAiProspection() {
+    if (!targetRole.trim() && !targetIndustry.trim()) return;
+    setAiLoading(true);
+    try {
+      if (aiReady || isAiConfigured()) {
+        const res = await crmAI(`Eres un especialista en prospección B2B en español.
+Ayúdame a encontrar y abordar este cliente ideal:
+- Cargo / decisor: ${targetRole || "Dueño / Gerente"}
+- Industria / nicho: ${targetIndustry || "Por definir"}
+- Ciudad / país: ${targetCity || "Colombia"}
+
+Entrega de forma clara y accionable:
+1. 3 búsquedas exactas para Google / LinkedIn X-Ray
+2. 3 señales para identificar un prospecto caliente
+3. 1 mensaje corto de primer contacto para WhatsApp (máx. 3 líneas)
+4. 1 correo corto de primer contacto con asunto`);
+        setAiPlan(res);
+      } else {
+        setAiPlan(
+          `Sin clave de IA configurada — aquí tienes tu plantilla rápida:\n\n` +
+            `• Búsqueda Google/LinkedIn: site:linkedin.com/in "${targetRole || "CEO"}" "${targetIndustry || ""}" "${targetCity}"\n` +
+            `• WhatsApp inicial: Hola, vi tu negocio de ${targetIndustry || "tu sector"} en ${targetCity}. Ayudamos a empresas similares a conseguir más clientes con estrategia digital. ¿Te muestro en 2 minutos cómo funciona?`
+        );
+      }
+    } finally {
+      setAiLoading(false);
+    }
   }
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold flex items-center gap-2"><Users className="h-6 w-6 text-brand" />Localizador de Leads B2B</h1>
-          <p className="text-sm text-muted-foreground">Encuentra leads verificados por cargo, industria, ubicación o con búsqueda IA en lenguaje natural.</p>
-        </div>
-
-        {/* AI Search */}
-        <div className="mb-4 rounded-xl border bg-gradient-to-r from-purple-50 to-blue-50 p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <Bot className="h-4 w-4 text-purple-600" />
-            <h3 className="text-sm font-semibold text-purple-800">Búsqueda IA — Lenguaje natural</h3>
+    <div className="h-full overflow-y-auto p-4 sm:p-6">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <Users className="h-6 w-6 text-brand" />
+              Lead Finder B2B
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Busca en tus <strong>{allRecords.length}</strong> registros reales (Contactos, Prospección, Proveedores y LinkedIn) o genera búsquedas reales externas con IA.
+            </p>
           </div>
-          <div className="flex gap-2">
-            <input value={aiQuery} onChange={e => setAiQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter") searchByAI(); }} placeholder='Ej: "CTOs de empresas de tecnología en Colombia con alto score"' className="flex-1 rounded-lg border border-purple-200 px-4 py-2.5 text-sm focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-100 bg-white" />
-            <button onClick={searchByAI} disabled={!aiQuery.trim() || searching} className="rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-50 flex items-center gap-2">
-              {searching ? <Sparkles className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Buscar con IA
+          <div className="flex rounded-md border bg-white p-0.5">
+            <button
+              onClick={() => setTab("local")}
+              className={`rounded px-3 py-1.5 text-xs font-medium ${tab === "local" ? "bg-brand text-white" : "hover:bg-gray-50"}`}
+            >
+              Mi base real ({allRecords.length})
+            </button>
+            <button
+              onClick={() => setTab("ai")}
+              className={`rounded px-3 py-1.5 text-xs font-medium ${tab === "ai" ? "bg-brand text-white" : "hover:bg-gray-50"}`}
+            >
+              Buscar afuera + IA
             </button>
           </div>
-          <p className="mt-2 text-[10px] text-purple-600">Describe tu lead ideal: cargo, industria, ubicación, tamaño de empresa. La IA interpreta y filtra.</p>
         </div>
 
-        {/* Filters */}
-        <div className="mb-4">
-          <button onClick={() => setShowFilters(!showFilters)} className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground mb-2"><Filter className="h-3.5 w-3.5" />{showFilters ? "Ocultar filtros" : "Filtros avanzados"}</button>
-          {showFilters && (
-            <div className="rounded-lg border bg-white p-4 flex flex-wrap gap-3 items-end">
-              <div className="w-36"><label className="text-[10px] font-medium text-muted-foreground">Industria</label><select value={industry} onChange={e => setIndustry(e.target.value)} className="w-full rounded border px-2 py-1.5 text-xs mt-1">{INDUSTRIES.map(i => <option key={i} value={i}>{i}</option>)}</select></div>
-              <div className="w-36"><label className="text-[10px] font-medium text-muted-foreground">Ubicación</label><select value={location} onChange={e => setLocation(e.target.value)} className="w-full rounded border px-2 py-1.5 text-xs mt-1">{LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}</select></div>
-              <div className="w-36"><label className="text-[10px] font-medium text-muted-foreground">Cargo</label><select value={title} onChange={e => setTitle(e.target.value)} className="w-full rounded border px-2 py-1.5 text-xs mt-1">{TITLES.map(t => <option key={t} value={t}>{t}</option>)}</select></div>
-              <div className="w-40"><label className="text-[10px] font-medium text-muted-foreground">Empresa</label><input value={company} onChange={e => setCompany(e.target.value)} placeholder="Nombre empresa" className="w-full rounded border px-2 py-1.5 text-xs mt-1 focus:border-brand focus:outline-none" /></div>
-              <button onClick={searchByFilters} disabled={searching} className="rounded bg-brand px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-50">Buscar</button>
+        {tab === "local" && (
+          <div className="space-y-4">
+            <div className="rounded-xl border bg-white p-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar nombre, empresa, ciudad, categoría, teléfono o correo..."
+                    className="w-full rounded-md border py-2 pl-9 pr-3 text-sm focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value)}
+                  className="rounded-md border px-3 py-2 text-sm"
+                >
+                  <option value="all">Todas las fuentes</option>
+                  <option value="Contactos">Contactos</option>
+                  <option value="Prospección">Prospección</option>
+                  <option value="Proveedores">Proveedores</option>
+                  <option value="LinkedIn">LinkedIn</option>
+                </select>
+                <label className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyWithContact}
+                    onChange={(e) => setOnlyWithContact(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  Solo con tel/email
+                </label>
+                <button
+                  onClick={exportResults}
+                  disabled={filtered.length === 0}
+                  className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Exportar CSV
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Mostrando <strong>{filtered.length}</strong> de {allRecords.length} registros reales.
+              </p>
             </div>
-          )}
-        </div>
 
-        {/* Results */}
-        {results.length > 0 && (
-          <>
-            {/* Actions bar */}
-            <div className="flex items-center gap-2 mb-3 flex-wrap">
-              <span className="text-xs text-muted-foreground">{results.length} leads encontrados · {selected.size} seleccionados</span>
-              <button onClick={selectAll} className="text-[10px] text-brand hover:underline">Seleccionar todos</button>
-              <button onClick={deselectAll} className="text-[10px] text-muted-foreground hover:underline">Deseleccionar</button>
-              <div className="flex-1" />
-              <button onClick={sendToContacts} disabled={selected.size === 0} className="flex items-center gap-1 rounded border px-2.5 py-1.5 text-[10px] font-medium hover:bg-gray-50 disabled:opacity-40"><Users className="h-3 w-3" />→ Contactos</button>
-              <button onClick={sendToPipeline} disabled={selected.size === 0} className="flex items-center gap-1 rounded border px-2.5 py-1.5 text-[10px] font-medium hover:bg-gray-50 disabled:opacity-40"><Zap className="h-3 w-3" />→ Pipeline</button>
-              <button onClick={exportSelected} disabled={selected.size === 0} className="flex items-center gap-1 rounded border px-2.5 py-1.5 text-[10px] font-medium hover:bg-gray-50 disabled:opacity-40"><Download className="h-3 w-3" />Exportar CSV</button>
-            </div>
-
-            {/* Table */}
-            <div className="rounded-lg border bg-white overflow-x-auto">
-              <table className="w-full">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="px-3 py-2.5 text-left w-8"><input type="checkbox" checked={selected.size === results.length} onChange={() => selected.size === results.length ? deselectAll() : selectAll()} className="accent-brand" /></th>
-                    <th className="px-3 py-2.5 text-left text-[10px] font-medium uppercase text-muted-foreground">Lead</th>
-                    <th className="px-3 py-2.5 text-left text-[10px] font-medium uppercase text-muted-foreground">Empresa</th>
-                    <th className="px-3 py-2.5 text-left text-[10px] font-medium uppercase text-muted-foreground">Contacto</th>
-                    <th className="px-3 py-2.5 text-center text-[10px] font-medium uppercase text-muted-foreground">Score</th>
-                    <th className="px-3 py-2.5 text-center text-[10px] font-medium uppercase text-muted-foreground">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {results.map(lead => (
-                    <tr key={lead.id} className="hover:bg-gray-50/50">
-                      <td className="px-3 py-2.5"><input type="checkbox" checked={selected.has(lead.id)} onChange={() => toggleSelect(lead.id)} className="accent-brand" /></td>
-                      <td className="px-3 py-2.5">
-                        <p className="text-sm font-medium">{lead.name}</p>
-                        <p className="text-[10px] text-muted-foreground">{lead.title}</p>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <Building2 className="h-3 w-3 text-muted-foreground" />
-                          <div>
-                            <p className="text-xs font-medium">{lead.company}</p>
-                            <p className="text-[10px] text-muted-foreground flex items-center gap-1"><MapPin className="h-2.5 w-2.5" />{lead.location}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="space-y-0.5">
-                          <p className="text-[10px] flex items-center gap-1 text-blue-600"><Mail className="h-2.5 w-2.5" />{lead.email}</p>
-                          {lead.phone && <p className="text-[10px] flex items-center gap-1 text-green-600"><Phone className="h-2.5 w-2.5" />{lead.phone}</p>}
-                          {lead.linkedin && <p className="text-[10px] flex items-center gap-1 text-[#0A66C2]"><Linkedin className="h-2.5 w-2.5" />{lead.linkedin}</p>}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 text-center"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${lead.score >= 85 ? "bg-green-100 text-green-700" : lead.score >= 70 ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-600"}`}>{lead.score}</span></td>
-                      <td className="px-3 py-2.5 text-center">{lead.verified ? <CheckCircle2 className="h-4 w-4 text-green-500 mx-auto" /> : <span className="text-[9px] text-muted-foreground">Sin verificar</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-
-        {results.length === 0 && !searching && (
-          <div className="text-center py-16 rounded-lg border border-dashed">
-            <Search className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-            <p className="text-sm text-muted-foreground mb-2">Usa la búsqueda IA o los filtros para encontrar leads</p>
-            <p className="text-xs text-muted-foreground">Prueba: "VP de ventas en empresas SaaS de Colombia"</p>
+            {filtered.length === 0 ? (
+              <div className="rounded-xl border border-dashed bg-white py-12 text-center text-sm text-muted-foreground">
+                No se encontraron coincidencias en tu base real. Prueba la pestaña <strong>Buscar afuera + IA</strong>.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filtered.slice(0, 80).map((r) => (
+                  <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-white p-3.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{r.name}</span>
+                        <span className="rounded bg-brand/10 px-2 py-0.5 text-[10px] font-medium text-brand">
+                          {r.source}
+                        </span>
+                        {r.category && (
+                          <span className="rounded bg-gray-100 px-2 py-0.5 text-[10px] text-gray-700">
+                            {r.category}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                        {r.company && <span className="flex items-center gap-1"><Building2 className="h-3 w-3" />{r.company}</span>}
+                        {r.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{r.location}</span>}
+                        {r.email && <span className="flex items-center gap-1"><Mail className="h-3 w-3" />{r.email}</span>}
+                        {r.phone && <span className="flex items-center gap-1"><Phone className="h-3 w-3" />{r.phone}</span>}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => addToPipeline(r)}
+                      className="flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover shrink-0"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Al Pipeline
+                    </button>
+                  </div>
+                ))}
+                {filtered.length > 80 && (
+                  <p className="text-center text-xs text-muted-foreground py-2">
+                    Mostrando los primeros 80 resultados. Usa el buscador o exporta a CSV para ver los {filtered.length}.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {searching && (
-          <div className="text-center py-16">
-            <Sparkles className="h-8 w-8 mx-auto mb-3 text-purple-400 animate-spin" />
-            <p className="text-sm text-muted-foreground">Buscando leads...</p>
+        {tab === "ai" && (
+          <div className="space-y-4">
+            <div className="rounded-xl border bg-white p-5 space-y-4">
+              <h2 className="text-sm font-semibold">Encuentra nuevos clientes reales en LinkedIn y Google Maps</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <input
+                  value={targetRole}
+                  onChange={(e) => setTargetRole(e.target.value)}
+                  placeholder="Cargo (ej: Director Comercial, Dueño)"
+                  className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                />
+                <input
+                  value={targetIndustry}
+                  onChange={(e) => setTargetIndustry(e.target.value)}
+                  placeholder="Nicho (ej: Clínica dental, Restaurante)"
+                  className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                />
+                <input
+                  value={targetCity}
+                  onChange={(e) => setTargetCity(e.target.value)}
+                  placeholder="Ciudad / País"
+                  className="rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={linkedinXrayUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-medium hover:bg-gray-50"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-brand" />
+                  Abrir búsqueda real en LinkedIn (Google)
+                </a>
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-medium hover:bg-gray-50"
+                >
+                  <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                  Abrir negocios en Google Maps
+                </a>
+                <button
+                  onClick={generateAiProspection}
+                  disabled={(!targetRole.trim() && !targetIndustry.trim()) || aiLoading}
+                  className="flex items-center gap-1.5 rounded-md bg-purple-600 px-4 py-2 text-xs font-medium text-white hover:bg-purple-700 disabled:opacity-50"
+                >
+                  <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? "animate-spin" : ""}`} />
+                  {aiLoading ? "Generando estrategia..." : "Generar mensajes con IA"}
+                </button>
+              </div>
+            </div>
+
+            {aiPlan && (
+              <div className="rounded-xl border bg-white p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">Estrategia y mensajes listos para usar</h3>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(aiPlan);
+                      notify("Copiado al portapapeles");
+                    }}
+                    className="flex items-center gap-1 rounded border px-2.5 py-1 text-xs hover:bg-gray-50"
+                  >
+                    <ClipboardCopy className="h-3 w-3" />
+                    Copiar
+                  </button>
+                </div>
+                <pre className="whitespace-pre-wrap rounded-lg bg-slate-50 border p-4 text-xs leading-relaxed">
+                  {aiPlan}
+                </pre>
+              </div>
+            )}
           </div>
         )}
       </div>
-      {toast && <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">{toast}</div>}
+
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

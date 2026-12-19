@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { CheckCircle2, ClipboardCopy, Download, Mail, Pen, Search, ShieldCheck, Sparkles, Trash2, XCircle } from "lucide-react";
 import { generateProbableEmails, validateEmailFormat, checkDomainReputation, exportToCSV } from "@/lib/email-tools";
+import { crmAI, isAiConfigured } from "@/lib/ai-client";
 
 type VerifiedEmail = { email: string; status: "valid" | "invalid" | "risky"; reason: string };
 
@@ -50,10 +51,17 @@ export default function EmailFinderPage() {
     }));
   }
 
-  function generateEmailDraft() {
+  async function generateEmailDraft() {
     if (!writerTo.trim()) return;
     setGenerating(true);
-    setTimeout(() => {
+    try {
+      if (isAiConfigured()) {
+        const aiDraft = await crmAI(
+          `Redacta un correo comercial corto en español.\nDestinatario: ${writerTo}\nAsunto deseado: ${writerSubject || "A tu criterio"}\nTipo: ${writerType}\nTono: ${writerTone}\nContexto: ${writerContext || "Prospección B2B de servicios digitales"}\nSolo entrega el texto listo para enviar.`
+        );
+        setGeneratedEmail(aiDraft);
+        return;
+      }
       const templates: Record<string, string> = {
         "cold-outreach": `Hola ${writerTo.split("@")[0] || ""},\n\nMe pongo en contacto porque ${writerContext || "creo que podemos generar valor para tu empresa"}.\n\nEn LocalRank ayudamos a empresas como la tuya a ${writerContext || "optimizar su presencia digital y generar más leads calificados"}.\n\n¿Te parece si agendamos una llamada de 15 minutos esta semana para explorar si hay fit?\n\nQuedo atento.\n\nSaludos,\n[Tu nombre]`,
         "follow-up": `Hola ${writerTo.split("@")[0] || ""},\n\nEspero que estés bien. Te escribo para dar seguimiento a mi mensaje anterior.\n\n${writerContext || "Entiendo que estás ocupado, pero quería confirmar si tuviste oportunidad de revisar mi propuesta."}\n\n¿Hay un mejor momento para conectar? Puedo ajustarme a tu agenda.\n\nSaludos,\n[Tu nombre]`,
@@ -63,8 +71,9 @@ export default function EmailFinderPage() {
       };
       const toneAdjust = writerTone === "casual" ? "\n\n(PD: Sin presión, solo quería dejarlo en tu radar 😊)" : writerTone === "urgente" ? "\n\n⚠️ Esto es sensible al tiempo — agradezco respuesta pronto." : "";
       setGeneratedEmail((templates[writerType] || templates["cold-outreach"]!) + toneAdjust);
+    } finally {
       setGenerating(false);
-    }, 1000);
+    }
   }
 
   function cleanEmailList() {
