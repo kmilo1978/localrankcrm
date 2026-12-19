@@ -46,6 +46,8 @@ export async function GET(
       backgroundUrl: card.backgroundUrl,
       youtubeUrl: card.youtubeUrl,
       mapsUrl: card.mapsUrl,
+      embedTitle: card.embedTitle,
+      embedUrl: card.embedUrl,
       customLinks: card.customLinks,
     },
   });

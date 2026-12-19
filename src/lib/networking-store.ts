@@ -34,6 +34,8 @@ export type DigitalCard = {
   backgroundUrl?: string;
   youtubeUrl?: string;
   mapsUrl?: string;
+  embedTitle?: string;
+  embedUrl?: string;
   customLinks?: CustomBioLink[];
   name: string;
   role: string;

@@ -77,6 +77,19 @@ export function DigitalCardPreviewModal({
     return match?.[1] || "";
   })();
 
+  const safeEmbedSrc = (() => {
+    const raw = (card.embedUrl || "").trim();
+    if (!raw) return "";
+    const iframeMatch = raw.match(/src=["'](https:\/\/[^"']+)["']/i);
+    const candidate = iframeMatch?.[1] || (raw.startsWith("https://") ? raw : "");
+    try {
+      const parsed = new URL(candidate);
+      return parsed.protocol === "https:" ? parsed.toString() : "";
+    } catch {
+      return "";
+    }
+  })();
+
   const wrapperStyle = card.backgroundUrl
     ? {
         backgroundImage: `linear-gradient(rgba(15,23,42,0.35), rgba(15,23,42,0.55)), url(${card.backgroundUrl})`,
@@ -266,6 +279,26 @@ export function DigitalCardPreviewModal({
                     className="h-full w-full"
                     allowFullScreen
                   />
+                </div>
+              )}
+
+              {/* Calendar / Embed */}
+              {safeEmbedSrc && (
+                <div className="space-y-1.5">
+                  {card.embedTitle && (
+                    <p className="text-center text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      {card.embedTitle}
+                    </p>
+                  )}
+                  <div className="overflow-hidden rounded-xl border bg-white">
+                    <iframe
+                      src={safeEmbedSrc}
+                      title={card.embedTitle || "Calendario / Embed"}
+                      className="h-72 w-full border-0"
+                      loading="lazy"
+                      sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                    />
+                  </div>
                 </div>
               )}
 

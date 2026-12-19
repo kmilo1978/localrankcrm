@@ -1292,6 +1292,28 @@ export default function NetworkingPage() {
                       </div>
                     </div>
 
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Título del calendario / embed</label>
+                        <input
+                          value={selectedCard.embedTitle || ""}
+                          onChange={(e) => patchCard(selectedCard.id, { embedTitle: e.target.value })}
+                          placeholder="Agenda una llamada"
+                          className="w-full rounded-md border bg-background px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-xs font-medium">Calendario o código &lt;iframe&gt; (Calendly, Cal.com, Google Calendar, Tally...)</label>
+                        <textarea
+                          value={selectedCard.embedUrl || ""}
+                          onChange={(e) => patchCard(selectedCard.id, { embedUrl: e.target.value })}
+                          placeholder='Pega una URL https://... o un código <iframe src="https://..."></iframe>'
+                          rows={2}
+                          className="w-full rounded-md border bg-background px-3 py-2 text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+
                     <div className="flex flex-wrap items-center gap-3">
                       <label className="cursor-pointer rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent">
                         Subir imagen de fondo (opcional)

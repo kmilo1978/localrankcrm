@@ -270,6 +270,19 @@ export default function PublicDigitalCardPage() {
     return match?.[1] || "";
   })();
 
+  const safeEmbedSrc = (() => {
+    const raw = (card.embedUrl || "").trim();
+    if (!raw) return "";
+    const iframeMatch = raw.match(/src=["'](https:\/\/[^"']+)["']/i);
+    const candidate = iframeMatch?.[1] || (raw.startsWith("https://") ? raw : "");
+    try {
+      const parsed = new URL(candidate);
+      return parsed.protocol === "https:" ? parsed.toString() : "";
+    } catch {
+      return "";
+    }
+  })();
+
   const wrapperStyle = card.backgroundUrl
     ? {
         backgroundImage: `linear-gradient(rgba(15,23,42,0.35), rgba(15,23,42,0.55)), url(${card.backgroundUrl})`,
@@ -482,6 +495,26 @@ export default function PublicDigitalCardPage() {
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
+            </div>
+          )}
+
+          {/* Safe Calendar / Embed iframe */}
+          {safeEmbedSrc && (
+            <div className="space-y-2">
+              {card.embedTitle && (
+                <h2 className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {card.embedTitle}
+                </h2>
+              )}
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <iframe
+                  src={safeEmbedSrc}
+                  title={card.embedTitle || "Calendario / Embed"}
+                  className="h-[460px] w-full border-0"
+                  loading="lazy"
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                />
+              </div>
             </div>
           )}
 
