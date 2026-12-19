@@ -25,7 +25,8 @@
 - [ ] Canales extra en Bandeja (Email real IMAP/SMTP, Instagram, Facebook, LinkedIn, etc.)
 - [ ] Ejecutar migración `drizzle/0002_support_desk.sql` en Supabase (opcional, para soporte multi-agente desde BD)
 - [ ] Configurar credenciales de producción de Lety.ai y WhatsApp Meta Cloud API (cuando aplique)
-- [ ] Auditar `lynqu-ai-toolkit` y exponer Servidor MCP propio con permisos y aprobaciones
+- [x] Servidor MCP propio protegido (`/api/mcp`, 8 herramientas reales con `MCP_API_KEY`, Bóveda excluida)
+- [ ] Auditar `lynqu-ai-toolkit` (opcional, referencia de skills)
 
 ### Proyectos (mejoras avanzadas)
 - [ ] Permisos granulares por proyecto (quien puede ver/editar/solo leer)
