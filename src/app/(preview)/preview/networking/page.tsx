@@ -52,6 +52,7 @@ import {
 } from "@/lib/networking-store";
 import { QrCodeView } from "@/components/qr-code-view";
 import { PhoneCodeInput } from "@/components/phone-code-input";
+import { QrScannerModal } from "@/components/qr-scanner-modal";
 
 type Tab = "cards" | "qrs" | "nfc" | "events" | "captures";
 
@@ -91,6 +92,7 @@ export default function NetworkingPage() {
   const [showNewQr, setShowNewQr] = useState(false);
   const [editingQrId, setEditingQrId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
+  const [showQrScanner, setShowQrScanner] = useState(false);
   const [origin, setOrigin] = useState("");
   const [servicesDraft, setServicesDraft] = useState("");
   const [cardTagsDraft, setCardTagsDraft] = useState("");
@@ -599,6 +601,13 @@ export default function NetworkingPage() {
               className="inline-flex items-center gap-1.5 rounded-md border bg-card px-3.5 py-2 text-xs font-semibold hover:bg-muted"
             >
               <QrCode className="h-4 w-4" /> Nuevo QR
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQrScanner(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+            >
+              <QrCode className="h-3.5 w-3.5" /> Escanear QR
             </button>
             <Link
               href="/preview/ocr"
@@ -1950,6 +1959,15 @@ export default function NetworkingPage() {
           {toast}
         </div>
       )}
+
+      <QrScannerModal
+        open={showQrScanner}
+        onClose={() => setShowQrScanner(false)}
+        onSaved={(name) => {
+          setCaptures(loadNetworkingCaptures());
+          notify(`"${name}" guardado desde código QR`);
+        }}
+      />
     </div>
   );
 }

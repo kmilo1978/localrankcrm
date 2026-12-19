@@ -7,6 +7,7 @@ import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage"
 import { pushUndo } from "@/lib/undo-store";
 import { openImagePicker } from "@/lib/image-upload";
 import { MeetingRecorder } from "@/components/meeting-recorder";
+import { QrScannerModal } from "@/components/qr-scanner-modal";
 
 type CustomField = { id: string; label: string; value: string };
 type ContactNote = { id: string; content: string; createdAt: string };
@@ -43,6 +44,7 @@ export default function ContactsPreviewPage() {
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [showQrScanner, setShowQrScanner] = useState(false);
   const [showDuplicates, setShowDuplicates] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -236,6 +238,9 @@ export default function ContactsPreviewPage() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => setShowQrScanner(true)} className="flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors">
+              <Camera className="h-3.5 w-3.5" />Escanear QR
+            </button>
             <Link href="/preview/ocr" className="flex items-center gap-1.5 rounded-md border border-brand/30 bg-brand/5 px-3 py-2 text-xs font-semibold text-brand hover:bg-brand/10 transition-colors">
               <Camera className="h-3.5 w-3.5" />Escanear tarjeta (OCR)
             </Link>
@@ -611,6 +616,11 @@ export default function ContactsPreviewPage() {
 
       {/* Toast */}
       {toast && <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">{toast}</div>}
+      <QrScannerModal
+        open={showQrScanner}
+        onClose={() => setShowQrScanner(false)}
+        onSaved={() => setContacts(loadFromStorage<Contact[]>("contacts", []))}
+      />
     </div>
   );
 }
