@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Eye, EyeOff, Check, AlertCircle, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Eye, EyeOff, Check, AlertCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { normalizeBaseUrl } from "@/lib/ai-client";
 
 type ModelOption = {
@@ -192,59 +192,75 @@ type ProviderConfig = {
   enabled: boolean;
 };
 
+function buildInitialConfigs(): Record<string, ProviderConfig> {
+  const initial: Record<string, ProviderConfig> = {};
+  for (const p of AI_PROVIDERS) {
+    initial[p.id] = {
+      apiKey: "",
+      baseUrl: p.baseUrl,
+      model: p.models[0] ?? "",
+      enabled: false,
+    };
+  }
+  return initial;
+}
+
 export default function AIProvidersPage() {
-  const [configs, setConfigs] = useState<Record<string, ProviderConfig>>(() => {
-    const initial: Record<string, ProviderConfig> = {};
-    for (const p of AI_PROVIDERS) {
-      initial[p.id] = {
-        apiKey: "",
-        baseUrl: p.baseUrl,
-        model: p.models[0] ?? "",
-        enabled: false,
-      };
-    }
-    // Load saved configs from localStorage and normalize legacy baseUrls / retired models
-    if (typeof window !== "undefined") {
-      try {
-        const stored = JSON.parse(localStorage.getItem("localrank_ai_providers") || "{}");
-        for (const [id, cfg] of Object.entries(stored)) {
-          if (initial[id]) {
-            const c = cfg as ProviderConfig;
-            const retiredNvidia =
-              id === "nvidia" &&
-              (c.model === "nvidia/llama-3.1-nemotron-70b" ||
-                c.model === "meta/llama-3.1-405b-instruct" ||
-                c.model === "mistralai/mixtral-8x22b");
-            initial[id] = {
-              ...c,
-              baseUrl: normalizeBaseUrl(c.baseUrl || initial[id].baseUrl, id),
-              model: retiredNvidia ? "nvidia/nemotron-3.5-lightning-30b-a3b" : c.model,
-            };
-          }
-        }
-      } catch {}
-    }
-    return initial;
-  });
+  const [configs, setConfigs] = useState<Record<string, ProviderConfig>>(buildInitialConfigs);
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
   const [saved, setSaved] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
   const [tierFilters, setTierFilters] = useState<Record<string, "all" | "free" | "paid">>({});
+  const [defaultModel, setDefaultModel] = useState("");
+
+  // Load saved configs after mount to avoid Next.js SSR hydration mismatches
+  useEffect(() => {
+    try {
+      const next = buildInitialConfigs();
+      const stored = JSON.parse(localStorage.getItem("localrank_ai_providers") || "{}") as Record<string, ProviderConfig>;
+      for (const [id, cfg] of Object.entries(stored)) {
+        if (next[id] && cfg) {
+          const retiredNvidia =
+            id === "nvidia" &&
+            (cfg.model === "nvidia/llama-3.1-nemotron-70b" ||
+              cfg.model === "meta/llama-3.1-405b-instruct" ||
+              cfg.model === "mistralai/mixtral-8x22b");
+          next[id] = {
+            ...cfg,
+            apiKey: cfg.apiKey || "",
+            baseUrl: normalizeBaseUrl(cfg.baseUrl || next[id].baseUrl, id),
+            model: retiredNvidia ? "nvidia/nemotron-3.5-lightning-30b-a3b" : (cfg.model || next[id].model),
+            enabled: Boolean(cfg.enabled),
+          };
+        }
+      }
+      setConfigs(next);
+      setDefaultModel(localStorage.getItem("localrank_default_ai_model") || "");
+    } catch {}
+  }, []);
 
   function updateConfig(providerId: string, field: keyof ProviderConfig, value: string | boolean) {
-    setConfigs((prev) => ({
-      ...prev,
-      [providerId]: { ...prev[providerId]!, [field]: value },
-    }));
-    // Auto-expand when enabling
+    setConfigs((prev) => {
+      const current = prev[providerId];
+      if (!current) return prev;
+      const updated = { ...current, [field]: value };
+      const next = { ...prev, [providerId]: updated };
+      if (field === "enabled") {
+        try {
+          const stored = JSON.parse(localStorage.getItem("localrank_ai_providers") || "{}") as Record<string, ProviderConfig>;
+          stored[providerId] = updated;
+          localStorage.setItem("localrank_ai_providers", JSON.stringify(stored));
+        } catch {}
+      }
+      return next;
+    });
     if (field === "enabled" && value === true) {
       setExpandedId(providerId);
     }
-    // Auto-collapse when disabling
-    if (field === "enabled" && value === false && expandedId === providerId) {
-      setExpandedId(null);
+    if (field === "enabled" && value === false) {
+      setExpandedId((cur) => (cur === providerId ? null : cur));
     }
   }
 
@@ -336,10 +352,6 @@ export default function AIProvidersPage() {
   }
 
   const enabledCount = Object.values(configs).filter((c) => c.enabled).length;
-  const [defaultModel, setDefaultModel] = useState(() => {
-    if (typeof window !== "undefined") return localStorage.getItem("localrank_default_ai_model") || "";
-    return "";
-  });
 
   function saveDefaultModel(model: string) {
     setDefaultModel(model);
@@ -417,9 +429,13 @@ export default function AIProvidersPage() {
                 config.enabled ? "border-brand bg-brand-tint/30" : "border-border"
               }`}
             >
-              <div className="flex items-start justify-between">
-                <div className="flex-1 cursor-pointer" onClick={() => config.enabled && setExpandedId(expandedId === provider.id ? null : provider.id)}>
-                  <div className="flex items-center gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <button
+                  type="button"
+                  className="flex-1 text-left cursor-pointer min-w-0"
+                  onClick={() => setExpandedId((cur) => (cur === provider.id ? null : provider.id))}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
                     <h4 className="font-medium">{provider.name}</h4>
                     {config.enabled && config.apiKey && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
@@ -431,24 +447,44 @@ export default function AIProvidersPage() {
                         <AlertCircle className="h-3 w-3" /> Sin API Key
                       </span>
                     )}
-                    {config.enabled && expandedId !== provider.id && (
-                      <span className="text-xs text-muted-foreground">— click para editar</span>
-                    )}
                   </div>
                   <p className="mt-0.5 text-sm text-muted-foreground">{provider.description}</p>
+                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId((cur) => (cur === provider.id ? null : provider.id))}
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    {expandedId === provider.id ? (
+                      <>Ocultar <ChevronUp className="h-3.5 w-3.5" /></>
+                    ) : (
+                      <>Configurar <ChevronDown className="h-3.5 w-3.5" /></>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={config.enabled}
+                    aria-label={`Activar ${provider.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateConfig(provider.id, "enabled", !config.enabled);
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      config.enabled ? "bg-brand" : "bg-gray-300"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        config.enabled ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
                 </div>
-                <label className="relative inline-flex cursor-pointer items-center">
-                  <input
-                    type="checkbox"
-                    checked={config.enabled}
-                    onChange={(e) => updateConfig(provider.id, "enabled", e.target.checked)}
-                    className="peer sr-only"
-                  />
-                  <div className="peer h-5 w-9 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-brand peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:ring-2 peer-focus:ring-brand/20" />
-                </label>
               </div>
 
-              {expandedId === provider.id && config.enabled && (
+              {expandedId === provider.id && (
                 <div className="mt-4 space-y-3">
                   {/* API Key */}
                   <div>
