@@ -30,6 +30,7 @@ export type DigitalCard = {
   location?: string;
   bookingUrl?: string;
   services: string[];
+  tags?: string[];
   socialLinks: SocialLinks;
   consentText: string;
   views: number;

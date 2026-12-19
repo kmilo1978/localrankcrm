@@ -93,6 +93,8 @@ export default function NetworkingPage() {
   const [toast, setToast] = useState("");
   const [origin, setOrigin] = useState("");
   const [servicesDraft, setServicesDraft] = useState("");
+  const [cardTagsDraft, setCardTagsDraft] = useState("");
+  const [cardTagFilter, setCardTagFilter] = useState("all");
 
   const [qrForm, setQrForm] = useState<{
     label: string;
@@ -314,8 +316,39 @@ export default function NetworkingPage() {
   useEffect(() => {
     if (selectedCard) {
       setServicesDraft((selectedCard.services || []).join(", "));
+      setCardTagsDraft((selectedCard.tags || []).join(", "));
     }
   }, [selectedCardId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function duplicateCard(card: DigitalCard) {
+    const newId = generateId();
+    const newSlug = slugify(`${card.slug}-${Date.now().toString(36).slice(-3)}`);
+    const copy: DigitalCard = {
+      ...card,
+      id: newId,
+      slug: newSlug,
+      name: `${card.name} (copia)`,
+      views: 0,
+      vcardDownloads: 0,
+      leadsCaptured: 0,
+      tags: [...(card.tags || [])],
+      services: [...(card.services || [])],
+      socialLinks: { ...(card.socialLinks || {}) },
+      createdAt: new Date().toISOString().split("T")[0]!,
+      updatedAt: new Date().toISOString(),
+    };
+    updateCards([copy, ...cards]);
+    setSelectedCardId(copy.id);
+    notify("Perfil duplicado. Edita su nombre, etiqueta o enlace.");
+  }
+
+  const allCardTags = Array.from(
+    new Set(cards.flatMap((c) => c.tags || []).map((t) => t.trim()).filter(Boolean))
+  );
+  const filteredCards =
+    cardTagFilter === "all"
+      ? cards
+      : cards.filter((c) => (c.tags || []).includes(cardTagFilter));
 
   function createCard() {
     const num = cards.length + 1;
@@ -650,7 +683,32 @@ export default function NetworkingPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* List */}
             <div className={`space-y-3 lg:col-span-5 ${selectedCard ? "hidden lg:block" : "block"}`}>
-              {cards.map((card) => {
+              {allCardTags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCardTagFilter("all")}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                      cardTagFilter === "all" ? "bg-brand text-white" : "border bg-card hover:bg-muted"
+                    }`}
+                  >
+                    Todas ({cards.length})
+                  </button>
+                  {allCardTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setCardTagFilter(tag)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                        cardTagFilter === tag ? "bg-brand text-white" : "border bg-card hover:bg-muted"
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {filteredCards.map((card) => {
                 const publicUrl = buildCardUrl(card.slug, origin);
                 const active = selectedCardId === card.id;
                 return (
@@ -679,6 +737,18 @@ export default function NetworkingPage() {
                           {[card.role, card.company].filter(Boolean).join(" · ") || "Sin cargo"}
                         </p>
                         <p className="mt-1 truncate text-[11px] text-brand">/c/{card.slug}</p>
+                        {(card.tags || []).length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {(card.tags || []).map((t) => (
+                              <span
+                                key={t}
+                                className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-brand"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -721,6 +791,13 @@ export default function NetworkingPage() {
                         className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium hover:bg-muted"
                       >
                         <Download className="h-3 w-3" /> vCard
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => duplicateCard(card)}
+                        className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium hover:bg-muted"
+                      >
+                        <Plus className="h-3 w-3" /> Duplicar
                       </button>
                     </div>
                   </div>
@@ -1013,6 +1090,26 @@ export default function NetworkingPage() {
                         });
                       }}
                       placeholder="SEO Local, CRM, WhatsApp, Consultoría"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">
+                      Etiquetas del perfil (separadas por coma)
+                    </label>
+                    <input
+                      value={cardTagsDraft}
+                      onChange={(e) => {
+                        setCardTagsDraft(e.target.value);
+                        patchCard(selectedCard.id, {
+                          tags: e.target.value
+                            .split(",")
+                            .map((t) => t.trim())
+                            .filter(Boolean),
+                        });
+                      }}
+                      placeholder="Ventas, Medellín, Feria 2026, Director"
                       className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                     />
                   </div>
