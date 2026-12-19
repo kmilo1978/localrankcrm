@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { Archive, ArchiveRestore, AlertCircle, ArrowRightLeft, Bell, ChevronDown, ChevronLeft, ChevronRight, ImagePlus, Mail, Phone, Plus, Search, StickyNote, Tag, Trash2, Users, X } from "lucide-react";
+import Link from "next/link";
+import { Archive, ArchiveRestore, AlertCircle, ArrowRightLeft, Bell, Camera, ChevronDown, ChevronLeft, ChevronRight, ImagePlus, Mail, Phone, Plus, Search, StickyNote, Tag, Trash2, Users, X } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { pushUndo } from "@/lib/undo-store";
 import { openImagePicker } from "@/lib/image-upload";
@@ -234,7 +235,10 @@ export default function ContactsPreviewPage() {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/preview/ocr" className="flex items-center gap-1.5 rounded-md border border-brand/30 bg-brand/5 px-3 py-2 text-xs font-semibold text-brand hover:bg-brand/10 transition-colors">
+              <Camera className="h-3.5 w-3.5" />Escanear tarjeta (OCR)
+            </Link>
             <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors">
               <Plus className="h-4 w-4" />Nuevo
             </button>

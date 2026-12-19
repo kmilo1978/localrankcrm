@@ -567,6 +567,12 @@ export default function NetworkingPage() {
             >
               <QrCode className="h-4 w-4" /> Nuevo QR
             </button>
+            <Link
+              href="/preview/ocr"
+              className="inline-flex items-center gap-1.5 rounded-md border border-brand/30 bg-brand/5 px-3.5 py-2 text-xs font-semibold text-brand hover:bg-brand/10"
+            >
+              <ExternalLink className="h-3.5 w-3.5" /> Escanear tarjeta (OCR)
+            </Link>
           </div>
         </div>
 

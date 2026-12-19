@@ -91,6 +91,7 @@ export default function OcrSettingsPage() {
   const [events, setEvents] = useState<NetworkingEvent[]>([]);
   const [eventId, setEventId] = useState("");
   const [consent, setConsent] = useState(true);
+  const [autoSave, setAutoSave] = useState(true);
   const [savedMsg, setSavedMsg] = useState("");
   const [duplicateContact, setDuplicateContact] = useState<ContactLite | null>(null);
 
@@ -147,9 +148,30 @@ export default function OcrSettingsPage() {
       const text = (result.data.text || "").trim();
       setRawText(text);
       setConfidence(Math.round(result.data.confidence || 0));
-      setForm(parseBusinessCardText(text));
+      const parsed = parseBusinessCardText(text);
+      setForm(parsed);
       if (!text) {
         setErrorMsg("No se detectó texto claro. Intenta con mejor iluminación o más cerca de la tarjeta.");
+      } else if (autoSave && parsed.name.trim() && (parsed.phone.trim() || parsed.email.trim()) && consent) {
+        const capture = captureLeadLocally({
+          cardSlug: "ocr-scan",
+          eventId: eventId || undefined,
+          source: "direct",
+          name: parsed.name.trim(),
+          company: parsed.company.trim() || undefined,
+          phone: parsed.phone.trim() || undefined,
+          email: parsed.email.trim() || undefined,
+          website: parsed.website.trim() || undefined,
+          interest: parsed.role.trim() ? `Contacto OCR (${parsed.role.trim()})` : "Tarjeta de papel (OCR)",
+          notes: parsed.notes.trim() || undefined,
+          consentGiven: true,
+        });
+        const eventName = events.find((ev) => ev.id === eventId)?.name;
+        setSavedMsg(
+          capture.isDuplicate
+            ? `Guardado automático: se actualizó "${parsed.name}" (ya existía)${eventName ? ` en "${eventName}"` : ""}.`
+            : `Guardado automático en Contactos y Pipeline: "${parsed.name}"${eventName ? ` (evento: "${eventName}")` : ""}.`
+        );
       }
     } catch {
       setErrorMsg("No se pudo procesar la imagen. Verifica tu conexión (la primera vez descarga el idioma español/inglés).");
@@ -261,6 +283,21 @@ export default function OcrSettingsPage() {
             Motor real Tesseract.js (español + inglés, sin costo por escaneo)
           </span>
         </div>
+
+        <label className="flex items-start gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-2 text-xs text-foreground">
+          <input
+            type="checkbox"
+            checked={autoSave}
+            onChange={(e) => setAutoSave(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+          />
+          <span>
+            <strong>Guardar automáticamente al tomar foto o subir imagen</strong>{" "}
+            <span className="text-muted-foreground">
+              (si detecta nombre + teléfono o correo, evita duplicados y lo guarda solo en Contactos, Pipeline y Evento).
+            </span>
+          </span>
+        </label>
 
         {processing && (
           <div className="flex items-center gap-3 rounded-lg bg-brand/5 p-3 text-sm font-medium text-brand">
