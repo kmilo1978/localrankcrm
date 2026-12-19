@@ -1,115 +1,465 @@
 "use client";
-import { useState, useRef } from "react";
-import { FileText, Image, Loader2, ScanLine, Upload } from "lucide-react";
 
-type OcrResult = { id: string; fileName: string; text: string; processedAt: string };
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  ScanLine,
+  Upload,
+  UserPlus,
+} from "lucide-react";
+import { loadFromStorage } from "@/lib/local-storage";
+import {
+  captureLeadLocally,
+  loadNetworkingEvents,
+  normalizePhoneDigits,
+  type NetworkingEvent,
+} from "@/lib/networking-store";
+import { PhoneCodeInput } from "@/components/phone-code-input";
+
+type ParsedCard = {
+  name: string;
+  company: string;
+  role: string;
+  phone: string;
+  email: string;
+  website: string;
+  notes: string;
+};
+
+type ContactLite = {
+  id: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+};
+
+function parseBusinessCardText(rawText: string): ParsedCard {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 1);
+
+  const emailMatch = rawText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const email = emailMatch ? emailMatch[0] : "";
+
+  const webMatch = rawText.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
+  const website = webMatch ? webMatch[0] : "";
+
+  const phoneMatch = rawText.match(/(?:\+?\d[\d\s\-()]{7,18}\d)/);
+  const phone = phoneMatch ? phoneMatch[0].replace(/\s+/g, " ").trim() : "";
+
+  const nonMetaLines = lines.filter((l) => {
+    const low = l.toLowerCase();
+    if (email && low.includes(email.toLowerCase())) return false;
+    if (website && low.includes(website.toLowerCase())) return false;
+    if (phone && l.replace(/\D/g, "").length >= 7 && l.includes(phone.slice(0, 4))) return false;
+    if (/^(tel|cel|whatsapp|email|correo|web|dir|dirección|direccion)[:\s]/i.test(l)) return false;
+    return true;
+  });
+
+  const name = nonMetaLines[0] || "";
+  const role = nonMetaLines[1] || "";
+  const company = nonMetaLines[2] || "";
+
+  return {
+    name,
+    company,
+    role,
+    phone,
+    email,
+    website,
+    notes: role ? `Cargo: ${role}` : "",
+  };
+}
 
 export default function OcrSettingsPage() {
-  const [results, setResults] = useState<OcrResult[]>([]);
-  const [processing, setProcessing] = useState(false);
-  const [provider, setProvider] = useState("browser");
-  const [apiKey, setApiKey] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
 
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const [processing, setProcessing] = useState(false);
+  const [progressPct, setProgressPct] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [rawText, setRawText] = useState("");
+  const [confidence, setConfidence] = useState<number | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const [events, setEvents] = useState<NetworkingEvent[]>([]);
+  const [eventId, setEventId] = useState("");
+  const [consent, setConsent] = useState(true);
+  const [savedMsg, setSavedMsg] = useState("");
+  const [duplicateContact, setDuplicateContact] = useState<ContactLite | null>(null);
+
+  const [form, setForm] = useState<ParsedCard>({
+    name: "",
+    company: "",
+    role: "",
+    phone: "",
+    email: "",
+    website: "",
+    notes: "",
+  });
+
+  useEffect(() => {
+    setEvents(loadNetworkingEvents());
+  }, []);
+
+  // Live duplicate check against existing CRM contacts
+  useEffect(() => {
+    const normEmail = form.email.trim().toLowerCase();
+    const normPhone = normalizePhoneDigits(form.phone);
+    if (!normEmail && normPhone.length < 7) {
+      setDuplicateContact(null);
+      return;
+    }
+    const contacts = loadFromStorage<ContactLite[]>("contacts", []);
+    const found = contacts.find((c) => {
+      const em = normEmail && (c.email || "").trim().toLowerCase() === normEmail;
+      const ph = normPhone.length >= 7 && normalizePhoneDigits(c.phone) === normPhone;
+      return em || ph;
+    });
+    setDuplicateContact(found || null);
+  }, [form.email, form.phone]);
+
+  async function processImageFile(file: File) {
+    setErrorMsg("");
+    setSavedMsg("");
     setProcessing(true);
+    setProgressPct(5);
+    setConfidence(null);
 
-    // Simulated OCR — in production would use Tesseract.js or API
-    setTimeout(() => {
-      const fakeText = file.name.includes("factura")
-        ? "FACTURA #1045\nFecha: 15/07/2026\nCliente: TechCorp Solutions\nConcepto: Servicio de consultoría Q3\nSubtotal: $8,500.00\nIVA (19%): $1,615.00\nTotal: $10,115.00\nForma de pago: Transferencia bancaria"
-        : file.name.includes("tarjeta") || file.name.includes("card")
-        ? "Juan Carlos Méndez\nDirector Comercial\nTechCorp Solutions\nEmail: jc.mendez@techcorp.com\nTel: +52 55 1234 5678\nWeb: www.techcorp.com\nDirección: Cl. 19a #44-25, El Poblado, Medellín"
-        : `Texto extraído de: ${file.name}\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit.\nNúmero detectado: +57 300 123 4567\nEmail: contacto@ejemplo.com\nFecha: ${new Date().toLocaleDateString("es")}`;
+    const objectUrl = URL.createObjectURL(file);
+    setPreviewUrl(objectUrl);
 
-      setResults((prev) => [{ id: Date.now().toString(), fileName: file.name, text: fakeText, processedAt: new Date().toLocaleString("es") }, ...prev]);
+    try {
+      const Tesseract = await import("tesseract.js");
+      const result = await Tesseract.recognize(file, "spa+eng", {
+        logger: (m) => {
+          if (m.status === "recognizing text" && typeof m.progress === "number") {
+            setProgressPct(Math.round(m.progress * 100));
+          }
+        },
+      });
+      const text = (result.data.text || "").trim();
+      setRawText(text);
+      setConfidence(Math.round(result.data.confidence || 0));
+      setForm(parseBusinessCardText(text));
+      if (!text) {
+        setErrorMsg("No se detectó texto claro. Intenta con mejor iluminación o más cerca de la tarjeta.");
+      }
+    } catch {
+      setErrorMsg("No se pudo procesar la imagen. Verifica tu conexión (la primera vez descarga el idioma español/inglés).");
+    } finally {
       setProcessing(false);
-    }, 2000);
+      setProgressPct(0);
+    }
+  }
+
+  function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) {
+      void processImageFile(file);
+    }
     e.target.value = "";
   }
 
+  function handleSaveToCrm(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg("");
+    setSavedMsg("");
+
+    if (!form.name.trim()) {
+      setErrorMsg("Escribe al menos el nombre del contacto.");
+      return;
+    }
+    if (!form.phone.trim() && !form.email.trim()) {
+      setErrorMsg("Ingresa teléfono/WhatsApp o correo para evitar duplicados.");
+      return;
+    }
+
+    const capture = captureLeadLocally({
+      cardSlug: "ocr-scan",
+      eventId: eventId || undefined,
+      source: "direct",
+      name: form.name.trim(),
+      company: form.company.trim() || undefined,
+      phone: form.phone.trim() || undefined,
+      email: form.email.trim() || undefined,
+      website: form.website.trim() || undefined,
+      interest: form.role.trim() ? `Contacto OCR (${form.role.trim()})` : "Tarjeta de papel (OCR)",
+      notes: form.notes.trim() || undefined,
+      consentGiven: consent,
+    });
+
+    const eventName = events.find((ev) => ev.id === eventId)?.name;
+    setSavedMsg(
+      capture.isDuplicate
+        ? `Contacto actualizado (ya existía, no se duplicó)${eventName ? ` y vinculado a "${eventName}"` : ""}.`
+        : `Guardado en Contactos y Pipeline${eventName ? ` (evento: "${eventName}")` : ""}.`
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-      <div>
-        <h3 className="text-lg font-semibold flex items-center gap-2"><ScanLine className="h-5 w-5 text-brand" />OCR — Reconocimiento de texto</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Extrae texto de imágenes, facturas, tarjetas de presentación y documentos escaneados.</p>
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 pb-24 md:pb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold md:text-2xl">
+            <ScanLine className="h-6 w-6 text-brand" />
+            Escáner OCR de tarjetas
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Toma foto o sube una tarjeta de papel: extrae los datos gratis en tu navegador, detecta duplicados y guarda directo en Contactos, Pipeline y Eventos.
+          </p>
+        </div>
+        <Link
+          href="/preview/networking"
+          className="rounded-md border bg-card px-3 py-2 text-xs font-semibold hover:bg-muted"
+        >
+          Ir a Tarjetas, QR y Eventos
+        </Link>
       </div>
 
-      {/* Provider config */}
-      <div className="rounded-lg border bg-white p-5 space-y-4">
-        <h4 className="font-medium">Proveedor OCR</h4>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-sm font-medium">Motor de OCR</label>
-            <select value={provider} onChange={(e) => setProvider(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand">
-              <option value="browser">Tesseract.js (navegador, gratis)</option>
-              <option value="google_vision">Google Cloud Vision</option>
-              <option value="aws_textract">AWS Textract</option>
-              <option value="azure_ocr">Azure Computer Vision</option>
-              <option value="openai_vision">OpenAI Vision (GPT-4o)</option>
-            </select>
+      {/* Camera / Upload */}
+      <div className="rounded-xl border bg-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleInputChange}
+            className="hidden"
+          />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handleInputChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => cameraRef.current?.click()}
+            disabled={processing}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+          >
+            <Camera className="h-4 w-4" /> Tomar foto con cámara
+          </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={processing}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border bg-background px-4 py-2.5 text-sm font-semibold hover:bg-muted disabled:opacity-50"
+          >
+            <Upload className="h-4 w-4" /> Subir imagen
+          </button>
+          <span className="text-xs text-muted-foreground">
+            Motor real Tesseract.js (español + inglés, sin costo por escaneo)
+          </span>
+        </div>
+
+        {processing && (
+          <div className="flex items-center gap-3 rounded-lg bg-brand/5 p-3 text-sm font-medium text-brand">
+            <Loader2 className="h-5 w-5 animate-spin shrink-0" />
+            <span>Leyendo tarjeta... {progressPct > 0 ? `${progressPct}%` : "iniciando"}</span>
           </div>
-          {provider !== "browser" && (
-            <div>
-              <label className="mb-1 block text-sm font-medium">API Key</label>
-              <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Tu API key del proveedor" className="w-full rounded-md border px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
+        )}
+
+        {errorMsg && (
+          <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900">
+            {errorMsg}
+          </div>
+        )}
+
+        {savedMsg && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs font-medium text-emerald-900">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0" /> {savedMsg}
+            </span>
+            <div className="flex gap-2">
+              <Link href="/preview/contacts" className="underline">
+                Ver Contactos
+              </Link>
+              <Link href="/preview/pipeline" className="underline">
+                Ver Pipeline
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Preview + Editable Form */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-5">
+          <div className="rounded-xl border bg-card p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold">Imagen y texto detectado</h2>
+              {confidence !== null && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    confidence >= 70
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  Confianza: {confidence}%
+                </span>
+              )}
+            </div>
+
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt="Tarjeta escaneada"
+                className="max-h-56 w-full rounded-lg border object-contain bg-muted/30"
+              />
+            ) : (
+              <div className="flex h-40 items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground">
+                Aquí verás la foto de la tarjeta
+              </div>
+            )}
+
+            {rawText && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Texto leído</span>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(rawText)}
+                    className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] hover:bg-muted"
+                  >
+                    <Copy className="h-3 w-3" /> Copiar
+                  </button>
+                </div>
+                <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border bg-muted/30 p-2.5 text-[11px] font-mono">
+                  {rawText}
+                </pre>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveToCrm} className="rounded-xl border bg-card p-4 md:p-5 space-y-3 lg:col-span-7">
+          <h2 className="text-sm font-bold">Revisa y guarda en el CRM</h2>
+
+          {duplicateContact && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                <strong>Posible duplicado:</strong> ya existe{" "}
+                <strong>{duplicateContact.name || "un contacto"}</strong> con este teléfono o correo.
+                Al guardar, se actualizará sin crear duplicado.
+              </span>
             </div>
           )}
-        </div>
-        <div className="rounded border bg-gray-50 p-3 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground mb-1">Casos de uso:</p>
-          <ul className="list-disc list-inside space-y-0.5">
-            <li>Escanear tarjetas de presentación → crear contacto automáticamente</li>
-            <li>Extraer datos de facturas → registrar en cobros/pipeline</li>
-            <li>Digitalizar documentos físicos → guardar en workspace</li>
-            <li>Leer capturas de WhatsApp → importar conversaciones</li>
-          </ul>
-        </div>
-      </div>
 
-      {/* Upload & Process */}
-      <div className="rounded-lg border bg-white p-5">
-        <h4 className="font-medium mb-3">Procesar imagen</h4>
-        <div className="flex items-center gap-4">
-          <input type="file" ref={fileRef} onChange={handleFile} accept="image/*,.pdf" className="hidden" />
-          <button onClick={() => fileRef.current?.click()} disabled={processing} className="flex items-center gap-2 rounded-md border border-dashed px-6 py-4 text-sm hover:bg-gray-50 disabled:opacity-50">
-            {processing ? <Loader2 className="h-5 w-5 animate-spin text-brand" /> : <Upload className="h-5 w-5 text-muted-foreground" />}
-            {processing ? "Procesando..." : "Subir imagen o PDF"}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Nombre *</label>
+              <input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Ej: Juan Carlos Méndez"
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Empresa</label>
+              <input
+                value={form.company}
+                onChange={(e) => setForm({ ...form, company: e.target.value })}
+                placeholder="Ej: TechCorp"
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Cargo / rol</label>
+              <input
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value })}
+                placeholder="Director Comercial"
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Correo</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="nombre@empresa.com"
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium">Teléfono / WhatsApp</label>
+              <PhoneCodeInput
+                value={form.phone}
+                onChange={(val) => setForm({ ...form, phone: val })}
+                placeholder="300 000 0000"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium">Sitio web</label>
+              <input
+                value={form.website}
+                onChange={(e) => setForm({ ...form, website: e.target.value })}
+                placeholder="https://empresa.com"
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium">Asociar a evento / feria (opcional)</label>
+              <select
+                value={eventId}
+                onChange={(e) => setEventId(e.target.value)}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              >
+                <option value="">Sin evento</option>
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.name} ({ev.date})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium">Notas adicionales</label>
+              <textarea
+                rows={2}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                placeholder="Qué conversaron, interés, próximo paso..."
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
+            <span>El titular entregó su tarjeta y autoriza seguimiento comercial (Ley 1581 de 2012).</span>
+          </label>
+
+          <button
+            type="submit"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
+          >
+            <UserPlus className="h-4 w-4" />
+            {duplicateContact
+              ? "Actualizar contacto existente (sin duplicar)"
+              : "Guardar en Contactos, Pipeline y Evento"}
           </button>
-          <div className="text-xs text-muted-foreground">
-            <p>Formatos: JPG, PNG, PDF, WEBP</p>
-            <p>Máx: 10 MB</p>
-          </div>
-        </div>
+        </form>
       </div>
-
-      {/* Results */}
-      {results.length > 0 && (
-        <div className="rounded-lg border bg-white p-5">
-          <h4 className="font-medium mb-3">Resultados ({results.length})</h4>
-          <div className="space-y-3">
-            {results.map((r) => (
-              <div key={r.id} className="rounded border p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Image className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm font-medium">{r.fileName}</span>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground">{r.processedAt}</span>
-                </div>
-                <pre className="whitespace-pre-wrap rounded bg-gray-50 border p-3 text-xs font-mono">{r.text}</pre>
-                <div className="mt-2 flex gap-2">
-                  <button onClick={() => navigator.clipboard.writeText(r.text)} className="rounded border px-2 py-1 text-[10px] hover:bg-gray-50">Copiar texto</button>
-                  <button className="rounded border px-2 py-1 text-[10px] hover:bg-gray-50">→ Crear contacto</button>
-                  <button className="rounded border px-2 py-1 text-[10px] hover:bg-gray-50">→ Guardar en workspace</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

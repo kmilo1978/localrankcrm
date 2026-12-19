@@ -376,6 +376,7 @@ export function captureLeadLocally(input: {
   cardSlug: string;
   qrCode?: string;
   nfcCode?: string;
+  eventId?: string;
   source: "qr" | "nfc" | "direct";
   name: string;
   company?: string;
@@ -498,6 +499,7 @@ export function captureLeadLocally(input: {
     cardSlug: input.cardSlug,
     qrCode: input.qrCode,
     nfcCode: input.nfcCode,
+    eventId: input.eventId,
     source: input.source,
     name: input.name.trim(),
     company: input.company?.trim(),

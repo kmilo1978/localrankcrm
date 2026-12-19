@@ -14,14 +14,12 @@
 - [x] Asistente IA tipo burbuja con creación de contactos, tareas, recordatorios y reserva de reuniones en Calendario
 - [x] Bloqueo rápido con huella / rostro (WebAuthn por dispositivo + PIN de respaldo)
 - [x] Módulo de Eventos / Ferias + campañas UTM + cálculo de CPL y ROI
+- [x] Escáner OCR real de tarjetas de papel (Tesseract.js en navegador) conectado a Contactos, Pipeline, duplicados y Eventos
 
 ## Pendiente para próximas sesiones
 
 ### Seguridad y acceso móvil
-- [ ] Limpiar variable duplicada `ALLOW_SIGNU` en Vercel
-
-### Networking IA (Fase B)
-- [ ] Conectar escáner OCR existente al flujo de Networking (duplicados, evento y embudo)
+- [ ] Limpiar variable duplicada `ALLOW_SIGNU` en Vercel (opcional)
 
 ### Canales e integraciones
 - [ ] Canales extra en Bandeja (Email real IMAP/SMTP, Instagram, Facebook, LinkedIn, etc.)

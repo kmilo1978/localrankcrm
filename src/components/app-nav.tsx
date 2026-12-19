@@ -83,6 +83,7 @@ const NAV_CATEGORIES: NavCategory[] = [
   ]},
   { label: "Networking IA", items: [
     { href: "/networking", label: "Tarjetas y QR", icon: QrCode },
+    { href: "/ocr", label: "Escanear tarjeta (OCR)", icon: FileText },
   ]},
   { label: "CRM & Ventas", items: [
     { href: "/contacts", label: "Contactos", icon: Users },
