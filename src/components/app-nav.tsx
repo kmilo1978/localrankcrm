@@ -7,7 +7,6 @@ import {
   Activity,
   BarChart3,
   Bell,
-  Book,
   Bookmark,
   Bot,
   Building2,
@@ -29,7 +28,6 @@ import {
   History,
   Kanban,
   LayoutDashboard,
-  Lightbulb,
   Link2,
   Linkedin,
   LogOut,
@@ -133,7 +131,6 @@ const NAV_CATEGORIES: NavCategory[] = [
   { label: "Datos & Control", items: [
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/files", label: "Archivos & IA", icon: FileText },
-    { href: "/ocr", label: "OCR", icon: FileText },
     { href: "/backup", label: "Backup", icon: Database },
     { href: "/audit", label: "Auditoría", icon: History },
     { href: "/url-shortener", label: "Acortador URL", icon: Link2 },
