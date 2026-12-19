@@ -1123,31 +1123,299 @@ export default function NetworkingPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium">Instagram (URL)</label>
-                      <input
-                        value={selectedCard.socialLinks?.instagram || ""}
-                        onChange={(e) =>
+                  <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+                    <p className="text-xs font-semibold">Redes sociales (todas opcionales)</p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Instagram (URL)</label>
+                        <input
+                          value={selectedCard.socialLinks?.instagram || ""}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              socialLinks: { ...selectedCard.socialLinks, instagram: e.target.value },
+                            })
+                          }
+                          placeholder="https://instagram.com/tuusuario"
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">LinkedIn (URL)</label>
+                        <input
+                          value={selectedCard.socialLinks?.linkedin || ""}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              socialLinks: { ...selectedCard.socialLinks, linkedin: e.target.value },
+                            })
+                          }
+                          placeholder="https://linkedin.com/in/tuusuario"
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Facebook (URL)</label>
+                        <input
+                          value={selectedCard.socialLinks?.facebook || ""}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              socialLinks: { ...selectedCard.socialLinks, facebook: e.target.value },
+                            })
+                          }
+                          placeholder="https://facebook.com/tupagina"
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">TikTok (URL)</label>
+                        <input
+                          value={selectedCard.socialLinks?.tiktok || ""}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              socialLinks: { ...selectedCard.socialLinks, tiktok: e.target.value },
+                            })
+                          }
+                          placeholder="https://tiktok.com/@tuusuario"
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">X / Twitter (URL)</label>
+                        <input
+                          value={selectedCard.socialLinks?.x || ""}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              socialLinks: { ...selectedCard.socialLinks, x: e.target.value },
+                            })
+                          }
+                          placeholder="https://x.com/tuusuario"
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">YouTube (URL del canal)</label>
+                        <input
+                          value={selectedCard.socialLinks?.youtube || ""}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              socialLinks: { ...selectedCard.socialLinks, youtube: e.target.value },
+                            })
+                          }
+                          placeholder="https://youtube.com/@tucanal"
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Linktree-style customization */}
+                  <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+                    <p className="text-xs font-semibold">Personalización estilo Linktree (opcional)</p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Estilo de botones</label>
+                        <select
+                          value={selectedCard.buttonStyle || "solid"}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              buttonStyle: e.target.value as "solid" | "outline" | "glass",
+                            })
+                          }
+                          className="w-full rounded-md border bg-background px-3 py-2 text-xs"
+                        >
+                          <option value="solid">Sólido (color lleno)</option>
+                          <option value="outline">Contorno (borde)</option>
+                          <option value="glass">Cristal (suave)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Forma de botones</label>
+                        <select
+                          value={selectedCard.buttonShape || "rounded"}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              buttonShape: e.target.value as "square" | "rounded" | "pill",
+                            })
+                          }
+                          className="w-full rounded-md border bg-background px-3 py-2 text-xs"
+                        >
+                          <option value="square">Cuadrada</option>
+                          <option value="rounded">Esquinas suaves</option>
+                          <option value="pill">Píldora (redonda)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Tipo de letra</label>
+                        <select
+                          value={selectedCard.fontStyle || "modern"}
+                          onChange={(e) =>
+                            patchCard(selectedCard.id, {
+                              fontStyle: e.target.value as "modern" | "classic" | "mono",
+                            })
+                          }
+                          className="w-full rounded-md border bg-background px-3 py-2 text-xs"
+                        >
+                          <option value="modern">Moderna</option>
+                          <option value="classic">Elegante (serif)</option>
+                          <option value="mono">Técnica (mono)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Video de YouTube incrustado</label>
+                        <input
+                          value={selectedCard.youtubeUrl || ""}
+                          onChange={(e) => patchCard(selectedCard.id, { youtubeUrl: e.target.value })}
+                          placeholder="https://youtube.com/watch?v=..."
+                          className="w-full rounded-md border bg-background px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Ubicación en Google Maps (URL)</label>
+                        <input
+                          value={selectedCard.mapsUrl || ""}
+                          onChange={(e) => patchCard(selectedCard.id, { mapsUrl: e.target.value })}
+                          placeholder="https://maps.app.goo.gl/..."
+                          className="w-full rounded-md border bg-background px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="cursor-pointer rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent">
+                        Subir imagen de fondo (opcional)
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            if (file.size > 1_200_000) {
+                              notify("Usa una imagen más liviana (máx. 1.2 MB)");
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === "string") {
+                                patchCard(selectedCard.id, { backgroundUrl: reader.result });
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                      {selectedCard.backgroundUrl && (
+                        <button
+                          type="button"
+                          onClick={() => patchCard(selectedCard.id, { backgroundUrl: "" })}
+                          className="text-xs text-red-600 hover:underline"
+                        >
+                          Quitar fondo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Custom bio links */}
+                  <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold">Enlaces personalizados (estilo Linktree)</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Agrega catálogo PDF, portafolio, reservas, tienda o cualquier botón extra.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
                           patchCard(selectedCard.id, {
-                            socialLinks: { ...selectedCard.socialLinks, instagram: e.target.value },
+                            customLinks: [
+                              ...(selectedCard.customLinks || []),
+                              { id: generateId(), title: "", url: "", section: "", highlighted: false },
+                            ],
                           })
                         }
-                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                      />
+                        className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover shrink-0"
+                      >
+                        + Enlace
+                      </button>
                     </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium">LinkedIn (URL)</label>
-                      <input
-                        value={selectedCard.socialLinks?.linkedin || ""}
-                        onChange={(e) =>
-                          patchCard(selectedCard.id, {
-                            socialLinks: { ...selectedCard.socialLinks, linkedin: e.target.value },
-                          })
-                        }
-                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                      />
-                    </div>
+
+                    {(selectedCard.customLinks || []).length === 0 ? (
+                      <p className="text-[11px] text-muted-foreground">Aún no has agregado enlaces extra.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {(selectedCard.customLinks || []).map((lnk) => (
+                          <div key={lnk.id} className="grid grid-cols-1 gap-2 rounded-lg border bg-background p-2.5 sm:grid-cols-12 sm:items-center">
+                            <input
+                              value={lnk.title}
+                              onChange={(e) =>
+                                patchCard(selectedCard.id, {
+                                  customLinks: (selectedCard.customLinks || []).map((x) =>
+                                    x.id === lnk.id ? { ...x, title: e.target.value } : x
+                                  ),
+                                })
+                              }
+                              placeholder="Título del botón *"
+                              className="sm:col-span-3 rounded border px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              value={lnk.url}
+                              onChange={(e) =>
+                                patchCard(selectedCard.id, {
+                                  customLinks: (selectedCard.customLinks || []).map((x) =>
+                                    x.id === lnk.id ? { ...x, url: e.target.value } : x
+                                  ),
+                                })
+                              }
+                              placeholder="https://..."
+                              className="sm:col-span-4 rounded border px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              value={lnk.section || ""}
+                              onChange={(e) =>
+                                patchCard(selectedCard.id, {
+                                  customLinks: (selectedCard.customLinks || []).map((x) =>
+                                    x.id === lnk.id ? { ...x, section: e.target.value } : x
+                                  ),
+                                })
+                              }
+                              placeholder="Grupo (ej: Recursos)"
+                              className="sm:col-span-3 rounded border px-2.5 py-1.5 text-xs"
+                            />
+                            <div className="sm:col-span-2 flex items-center justify-end gap-2">
+                              <label className="flex items-center gap-1 text-[10px] cursor-pointer" title="Destacar botón">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(lnk.highlighted)}
+                                  onChange={(e) =>
+                                    patchCard(selectedCard.id, {
+                                      customLinks: (selectedCard.customLinks || []).map((x) =>
+                                        x.id === lnk.id ? { ...x, highlighted: e.target.checked } : x
+                                      ),
+                                    })
+                                  }
+                                />
+                                ★
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchCard(selectedCard.id, {
+                                    customLinks: (selectedCard.customLinks || []).filter((x) => x.id !== lnk.id),
+                                  })
+                                }
+                                className="text-xs text-red-600 hover:underline"
+                              >
+                                Quitar
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-col items-center justify-between gap-4 rounded-xl border bg-muted/40 p-4 sm:flex-row">

@@ -1,6 +1,17 @@
 import { generateId, loadFromStorage, saveToStorage } from "@/lib/local-storage";
 
 export type CardTemplate = "claro" | "oscuro" | "marca" | "gradiente";
+export type CardButtonStyle = "solid" | "outline" | "glass";
+export type CardButtonShape = "square" | "rounded" | "pill";
+export type CardFontStyle = "modern" | "classic" | "mono";
+
+export type CustomBioLink = {
+  id: string;
+  title: string;
+  url: string;
+  section?: string;
+  highlighted?: boolean;
+};
 
 export type SocialLinks = {
   instagram?: string;
@@ -17,6 +28,13 @@ export type DigitalCard = {
   active: boolean;
   template: CardTemplate;
   primaryColor: string;
+  buttonStyle?: CardButtonStyle;
+  buttonShape?: CardButtonShape;
+  fontStyle?: CardFontStyle;
+  backgroundUrl?: string;
+  youtubeUrl?: string;
+  mapsUrl?: string;
+  customLinks?: CustomBioLink[];
   name: string;
   role: string;
   company: string;

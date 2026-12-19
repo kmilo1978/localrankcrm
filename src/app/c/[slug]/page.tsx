@@ -241,8 +241,48 @@ export default function PublicDigitalCardPage() {
     { key: "youtube", label: "YouTube", url: card.socialLinks?.youtube },
   ].filter((s) => s.url && s.url.trim().length > 0);
 
+  const fontClass =
+    card.fontStyle === "classic"
+      ? "font-serif"
+      : card.fontStyle === "mono"
+        ? "font-mono"
+        : "font-sans";
+
+  const shapeClass =
+    card.buttonShape === "square"
+      ? "rounded-md"
+      : card.buttonShape === "pill"
+        ? "rounded-full"
+        : "rounded-xl";
+
+  const customLinks = (card.customLinks || []).filter((l) => l.title.trim() && l.url.trim());
+  const groupedLinks = customLinks.reduce<Record<string, typeof customLinks>>((acc, item) => {
+    const key = (item.section || "").trim();
+    if (!acc[key]) acc[key] = [];
+    acc[key]!.push(item);
+    return acc;
+  }, {});
+
+  const youtubeId = (() => {
+    const raw = (card.youtubeUrl || "").trim();
+    if (!raw) return "";
+    const match = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+    return match?.[1] || "";
+  })();
+
+  const wrapperStyle = card.backgroundUrl
+    ? {
+        backgroundImage: `linear-gradient(rgba(15,23,42,0.35), rgba(15,23,42,0.55)), url(${card.backgroundUrl})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : undefined;
+
   return (
-    <div className={`min-h-screen px-4 py-6 ${isDark ? "bg-slate-950" : "bg-slate-100"}`}>
+    <div
+      className={`min-h-screen px-4 py-6 ${fontClass} ${isDark ? "bg-slate-950" : "bg-slate-100"}`}
+      style={wrapperStyle}
+    >
       <div className="mx-auto w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-xl border border-slate-200">
         {/* Top Hero */}
         <div className="px-6 pb-6 pt-8 text-center" style={headerStyle}>
@@ -280,9 +320,20 @@ export default function PublicDigitalCardPage() {
             </p>
           )}
           {card.location && (
-            <p className={`mt-2 inline-flex items-center gap-1 text-xs ${headerTextLight ? "text-white/80" : "text-slate-500"}`}>
-              <MapPin className="h-3.5 w-3.5" /> {card.location}
-            </p>
+            card.mapsUrl ? (
+              <a
+                href={card.mapsUrl.startsWith("http") ? card.mapsUrl : `https://${card.mapsUrl}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`mt-2 inline-flex items-center gap-1 text-xs underline-offset-2 hover:underline ${headerTextLight ? "text-white/90" : "text-slate-600"}`}
+              >
+                <MapPin className="h-3.5 w-3.5" /> {card.location}
+              </a>
+            ) : (
+              <p className={`mt-2 inline-flex items-center gap-1 text-xs ${headerTextLight ? "text-white/80" : "text-slate-500"}`}>
+                <MapPin className="h-3.5 w-3.5" /> {card.location}
+              </p>
+            )
           )}
         </div>
 
@@ -374,6 +425,63 @@ export default function PublicDigitalCardPage() {
                   </span>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Custom Linktree-style bio links */}
+          {Object.keys(groupedLinks).length > 0 && (
+            <div className="space-y-3">
+              {Object.entries(groupedLinks).map(([sectionName, sectionItems]) => (
+                <div key={sectionName || "__default"} className="space-y-2">
+                  {sectionName && (
+                    <h2 className="text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      {sectionName}
+                    </h2>
+                  )}
+                  {sectionItems.map((lnk) => {
+                    const href = lnk.url.startsWith("http") ? lnk.url : `https://${lnk.url}`;
+                    const isOutline = card.buttonStyle === "outline" && !lnk.highlighted;
+                    const isGlass = card.buttonStyle === "glass" && !lnk.highlighted;
+                    return (
+                      <a
+                        key={lnk.id}
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`flex min-h-[46px] w-full items-center justify-center px-4 py-2.5 text-center text-sm font-semibold transition-transform hover:scale-[1.01] ${shapeClass} ${
+                          isOutline
+                            ? "border-2 bg-transparent text-slate-900"
+                            : isGlass
+                              ? "border border-slate-300/70 bg-slate-100/80 text-slate-900 backdrop-blur-sm"
+                              : "text-white shadow-sm"
+                        }`}
+                        style={
+                          isOutline
+                            ? { borderColor: accent, color: accent }
+                            : isGlass
+                              ? undefined
+                              : { backgroundColor: accent }
+                        }
+                      >
+                        {lnk.highlighted ? `★ ${lnk.title}` : lnk.title}
+                      </a>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Embedded YouTube presentation video */}
+          {youtubeId && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-black aspect-video">
+              <iframe
+                src={`https://www.youtube.com/embed/${youtubeId}`}
+                title="Video de presentación"
+                className="h-full w-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
             </div>
           )}
 
