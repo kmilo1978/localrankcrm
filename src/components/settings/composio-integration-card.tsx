@@ -9,6 +9,24 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { loadFromStorage, saveToStorage } from "@/lib/local-storage";
+
+const COMPOSIO_CATALOG = [
+  { slug: "gmail", name: "Gmail", category: "Correo" },
+  { slug: "googlecalendar", name: "Google Calendar", category: "Agenda" },
+  { slug: "googlesheets", name: "Google Sheets", category: "Hojas" },
+  { slug: "googledrive", name: "Google Drive", category: "Archivos" },
+  { slug: "slack", name: "Slack", category: "Equipo" },
+  { slug: "notion", name: "Notion", category: "Notas" },
+  { slug: "hubspot", name: "HubSpot", category: "CRM" },
+  { slug: "instagram", name: "Instagram", category: "Redes" },
+  { slug: "linkedin", name: "LinkedIn", category: "Redes" },
+  { slug: "whatsapp", name: "WhatsApp", category: "Mensajería" },
+  { slug: "calendly", name: "Calendly", category: "Agenda" },
+  { slug: "trello", name: "Trello", category: "Tareas" },
+];
+
+const SELECTED_APPS_KEY = "composio_selected_apps";
 
 type ConnectedAccount = { id: string; toolkit: string; status: string };
 type AuthConfig = { id: string; name: string; toolkit: string };
@@ -38,10 +56,20 @@ export function ComposioIntegrationCard() {
   const [notice, setNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [workingId, setWorkingId] = useState<string | null>(null);
+  const [selectedApps, setSelectedApps] = useState<string[]>([]);
 
   useEffect(() => {
+    setSelectedApps(loadFromStorage<string[]>(SELECTED_APPS_KEY, ["gmail", "googlecalendar", "googlesheets"]));
     void loadStatus();
   }, []);
+
+  function toggleApp(slug: string) {
+    setSelectedApps((prev) => {
+      const next = prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug];
+      saveToStorage(SELECTED_APPS_KEY, next);
+      return next;
+    });
+  }
 
   async function loadStatus() {
     setLoading(true);
@@ -248,6 +276,86 @@ export function ComposioIntegrationCard() {
             {errorMsg}
           </div>
         )}
+
+        {/* Selector de conexiones deseadas */}
+        <div className="rounded-lg border bg-muted/20 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h5 className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                Elegir qué conexiones quieres activar ({selectedApps.length})
+              </h5>
+              <p className="text-[11px] text-muted-foreground">
+                Marca las apps que quieres usar con Composio. Esta selección se guarda y sincroniza entre tu PC y celular.
+              </p>
+            </div>
+            <a
+              href="https://app.composio.dev/apps"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1.5 text-[11px] font-medium text-brand hover:bg-muted"
+            >
+              <ExternalLink className="h-3 w-3" /> Administrar en Composio
+            </a>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {COMPOSIO_CATALOG.map((app) => {
+              const checked = selectedApps.includes(app.slug);
+              const isConnected =
+                accounts.some((a) => a.toolkit.toLowerCase().includes(app.slug)) ||
+                mcpTools.some((t) => t.name.toLowerCase().includes(app.slug));
+              const matchingCfg = authConfigs.find((c) => c.toolkit.toLowerCase().includes(app.slug));
+              return (
+                <div
+                  key={app.slug}
+                  onClick={() => toggleApp(app.slug)}
+                  className={`cursor-pointer rounded-lg border p-2.5 text-xs transition-colors ${
+                    checked
+                      ? "border-indigo-400 bg-indigo-50/70"
+                      : "border-border bg-background hover:bg-muted/40"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-1.5">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{app.name}</p>
+                      <p className="text-[10px] text-muted-foreground">{app.category}</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => undefined}
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-indigo-700"
+                      aria-label={`Seleccionar ${app.name}`}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-1">
+                    {isConnected ? (
+                      <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
+                        Conectada
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-muted-foreground">
+                        {checked ? "Seleccionada" : "Inactiva"}
+                      </span>
+                    )}
+                    {checked && matchingCfg && !isConnected && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void startOAuth(matchingCfg.id);
+                        }}
+                        disabled={workingId === matchingCfg.id}
+                        className="rounded bg-indigo-700 px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-indigo-800"
+                      >
+                        OAuth
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Herramientas MCP reales detectadas en Composio Connect */}
         {mcpTools.length > 0 && (
