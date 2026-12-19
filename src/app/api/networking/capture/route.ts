@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 const captureSchema = z.object({
   cardSlug: z.string().trim().min(1).max(80),
   qrCode: z.string().trim().max(80).optional(),
+  nfcCode: z.string().trim().max(80).optional(),
   source: z.enum(["qr", "nfc", "direct"]).default("direct"),
   name: z.string().trim().min(2, "Escribe tu nombre").max(120),
   company: z.string().trim().max(120).optional(),

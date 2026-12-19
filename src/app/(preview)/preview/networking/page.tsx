@@ -12,6 +12,7 @@ import {
   Plus,
   QrCode,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UserCheck,
   Users,
@@ -24,31 +25,38 @@ import {
   QR_PRESET_FG_COLORS,
   TEMPLATE_LABELS,
   buildCardUrl,
+  buildNfcRedirectUrl,
   buildQrRedirectUrl,
   buildVCard,
   compressImageFile,
   loadDigitalCards,
   loadDynamicQrs,
   loadNetworkingCaptures,
+  loadNfcCards,
   saveDigitalCards,
   saveDynamicQrs,
+  saveNfcCards,
   slugify,
   type CardTemplate,
   type DigitalCard,
   type DynamicQrCode,
   type NetworkingCapture,
+  type NfcCard,
   type QrTargetType,
 } from "@/lib/networking-store";
 import { QrCodeView } from "@/components/qr-code-view";
 import { PhoneCodeInput } from "@/components/phone-code-input";
 
-type Tab = "cards" | "qrs" | "captures";
+type Tab = "cards" | "qrs" | "nfc" | "captures";
 
 export default function NetworkingPage() {
   const [tab, setTab] = useState<Tab>("cards");
   const [cards, setCards] = useState<DigitalCard[]>([]);
   const [qrs, setQrs] = useState<DynamicQrCode[]>([]);
+  const [nfcCards, setNfcCards] = useState<NfcCard[]>([]);
   const [captures, setCaptures] = useState<NetworkingCapture[]>([]);
+  const [showNewNfc, setShowNewNfc] = useState(false);
+  const [nfcForm, setNfcForm] = useState({ label: "", code: "", cardSlug: "", notes: "" });
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [showNewQr, setShowNewQr] = useState(false);
   const [editingQrId, setEditingQrId] = useState<string | null>(null);
@@ -86,14 +94,59 @@ export default function NetworkingPage() {
     setOrigin(window.location.origin);
     const loadedCards = loadDigitalCards();
     const loadedQrs = loadDynamicQrs();
+    const loadedNfcs = loadNfcCards();
     const loadedCaptures = loadNetworkingCaptures();
     setCards(loadedCards);
     setQrs(loadedQrs);
+    setNfcCards(loadedNfcs);
     setCaptures(loadedCaptures);
     // Persist starter card/QR once so Supabase sync picks them up automatically
     saveDigitalCards(loadedCards);
     saveDynamicQrs(loadedQrs);
   }, []);
+
+  function updateNfcCards(next: NfcCard[]) {
+    setNfcCards(next);
+    saveNfcCards(next);
+  }
+
+  function createNfcCard() {
+    if (!nfcForm.label.trim()) {
+      notify("Escribe un nombre para la tarjeta NFC");
+      return;
+    }
+    const targetSlug = nfcForm.cardSlug || cards[0]?.slug || "localrank";
+    let code = slugify(nfcForm.code.trim() || nfcForm.label.trim()) || `nfc-${Date.now().toString(36).slice(-4)}`;
+    if (nfcCards.some((n) => n.code === code)) {
+      code = `${code}-${Math.random().toString(36).slice(2, 5)}`;
+    }
+    const newNfc: NfcCard = {
+      id: generateId(),
+      code,
+      label: nfcForm.label.trim(),
+      cardSlug: targetSlug,
+      destinationUrl: `/c/${targetSlug}?src=nfc&nfc=${code}`,
+      active: true,
+      taps: 0,
+      conversions: 0,
+      notes: nfcForm.notes.trim(),
+      createdAt: new Date().toISOString().split("T")[0]!,
+    };
+    updateNfcCards([newNfc, ...nfcCards]);
+    setNfcForm({ label: "", code: "", cardSlug: targetSlug, notes: "" });
+    setShowNewNfc(false);
+    notify("Enlace NFC creado. Cópialo para grabarlo en tu tarjeta.");
+  }
+
+  function toggleNfcActive(id: string) {
+    updateNfcCards(nfcCards.map((n) => (n.id === id ? { ...n, active: !n.active } : n)));
+  }
+
+  function deleteNfcCard(id: string) {
+    if (!confirm("¿Eliminar esta tarjeta NFC?")) return;
+    updateNfcCards(nfcCards.filter((n) => n.id !== id));
+    notify("Tarjeta NFC eliminada");
+  }
 
   function notify(msg: string) {
     setToast(msg);
@@ -329,6 +382,7 @@ export default function NetworkingPage() {
 
   const totalViews = cards.reduce((s, c) => s + (c.views || 0), 0);
   const totalScans = qrs.reduce((s, q) => s + (q.scans || 0), 0);
+  const totalTaps = nfcCards.reduce((s, n) => s + (n.taps || 0), 0);
   const totalCaptures = captures.length;
   const activeCards = cards.filter((c) => c.active).length;
 
@@ -381,8 +435,8 @@ export default function NetworkingPage() {
             <p className="mt-1 text-2xl font-bold">{totalViews}</p>
           </div>
           <div className="rounded-lg border bg-card p-3.5">
-            <p className="text-xs text-muted-foreground">Escaneos QR</p>
-            <p className="mt-1 text-2xl font-bold">{totalScans}</p>
+            <p className="text-xs text-muted-foreground">Escaneos QR / Toques NFC</p>
+            <p className="mt-1 text-2xl font-bold">{totalScans} / {totalTaps}</p>
           </div>
           <div className="rounded-lg border bg-card p-3.5">
             <p className="text-xs text-muted-foreground">Contactos captados</p>
@@ -409,6 +463,15 @@ export default function NetworkingPage() {
             }`}
           >
             <QrCode className="h-3.5 w-3.5" /> Códigos QR dinámicos ({qrs.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("nfc")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "nfc" ? "bg-brand text-white" : "border bg-card hover:bg-muted"
+            }`}
+          >
+            <Smartphone className="h-3.5 w-3.5" /> Tarjetas NFC ({nfcCards.length})
           </button>
           <button
             type="button"
@@ -1155,7 +1218,167 @@ export default function NetworkingPage() {
           </div>
         )}
 
-        {/* TAB 3: CAPTURED LEADS */}
+        {/* TAB 3: NFC CARDS */}
+        {tab === "nfc" && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-brand/25 bg-brand/5 p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <Smartphone className="h-4 w-4 text-brand" /> Cómo grabar tu tarjeta física NFC (15 segundos)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNfcForm({
+                      label: "",
+                      code: "",
+                      cardSlug: cards[0]?.slug || "localrank",
+                      notes: "",
+                    });
+                    setShowNewNfc((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Nuevo enlace NFC
+                </button>
+              </div>
+              <ol className="list-decimal pl-5 space-y-1 text-xs text-muted-foreground">
+                <li>Crea un enlace NFC aquí abajo y pulsa <strong>Copiar enlace</strong>.</li>
+                <li>Abre la app gratuita <strong>NFC Tools</strong> en tu celular Android.</li>
+                <li>Toca <strong>Escribir → Añadir un registro → URL / URI</strong> y pega el enlace.</li>
+                <li>Pulsa <strong>Escribir</strong> y acerca tu tarjeta o sticker NFC (chip NTAG213 o NTAG215).</li>
+              </ol>
+              <p className="text-[11px] text-muted-foreground">
+                Si pierdes la tarjeta física, solo desactívala aquí y el enlace dejará de abrirse de inmediato.
+              </p>
+            </div>
+
+            {showNewNfc && (
+              <div className="rounded-xl border bg-card p-4 space-y-3">
+                <h3 className="text-sm font-bold">Registrar tarjeta o sticker NFC</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Nombre *</label>
+                    <input
+                      value={nfcForm.label}
+                      onChange={(e) => setNfcForm({ ...nfcForm, label: e.target.value })}
+                      placeholder="Ej: Tarjeta NFC Camilo"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Tarjeta digital destino</label>
+                    <select
+                      value={nfcForm.cardSlug}
+                      onChange={(e) => setNfcForm({ ...nfcForm, cardSlug: e.target.value })}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    >
+                      {cards.map((c) => (
+                        <option key={c.id} value={c.slug}>
+                          {c.name} (/c/{c.slug})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Identificador corto (opcional)</label>
+                    <input
+                      value={nfcForm.code}
+                      onChange={(e) => setNfcForm({ ...nfcForm, code: slugify(e.target.value) })}
+                      placeholder="nfc-camilo"
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={createNfcCard}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Guardar NFC
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewNfc(false)}
+                    className="rounded-md border px-4 py-2 text-xs font-medium hover:bg-muted"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {nfcCards.length === 0 ? (
+              <div className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">
+                Aún no tienes tarjetas NFC creadas. Pulsa «Nuevo enlace NFC» para generar tu primer enlace único.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {nfcCards.map((nfc) => {
+                  const nfcUrl = buildNfcRedirectUrl(nfc.code, origin);
+                  return (
+                    <div key={nfc.id} className="rounded-xl border bg-card p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="truncate text-sm font-bold">{nfc.label}</h3>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                nfc.active
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {nfc.active ? "Activa" : "Pausada"}
+                            </span>
+                          </div>
+                          <p className="mt-1 break-all text-[11px] text-brand">{nfcUrl}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteNfcCard(nfc.id)}
+                          className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                          title="Eliminar NFC"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium">
+                          {nfc.taps || 0} toques NFC
+                        </span>
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-medium text-emerald-800">
+                          {nfc.conversions || 0} leads
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => copyText(nfcUrl, "Enlace NFC")}
+                          className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                        >
+                          <Copy className="h-3 w-3" /> Copiar enlace
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleNfcActive(nfc.id)}
+                          className="rounded border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                        >
+                          {nfc.active ? "Pausar" : "Activar"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: CAPTURED LEADS */}
         {tab === "captures" && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

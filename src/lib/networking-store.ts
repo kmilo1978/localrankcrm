@@ -67,10 +67,24 @@ export type QrScanEvent = {
   scannedAt: string;
 };
 
+export type NfcCard = {
+  id: string;
+  code: string;
+  label: string;
+  cardSlug: string;
+  destinationUrl: string;
+  active: boolean;
+  taps: number;
+  conversions: number;
+  notes?: string;
+  createdAt: string;
+};
+
 export type NetworkingCapture = {
   id: string;
   cardSlug: string;
   qrCode?: string;
+  nfcCode?: string;
   source: "qr" | "nfc" | "direct";
   name: string;
   company?: string;
@@ -89,6 +103,7 @@ export type NetworkingCapture = {
 
 export const DIGITAL_CARDS_KEY = "digital_cards";
 export const DYNAMIC_QRS_KEY = "dynamic_qr_codes";
+export const NFC_CARDS_KEY = "nfc_cards";
 export const NETWORKING_CAPTURES_KEY = "networking_captures";
 export const QR_SCAN_EVENTS_KEY = "qr_scan_events";
 
@@ -237,6 +252,11 @@ export function buildQrRedirectUrl(code: string, origin?: string): string {
   return `${base}/q/${encodeURIComponent(code)}`;
 }
 
+export function buildNfcRedirectUrl(code: string, origin?: string): string {
+  const base = origin || (typeof window !== "undefined" ? window.location.origin : "");
+  return `${base}/n/${encodeURIComponent(code)}`;
+}
+
 export function appendUtmParams(
   rawUrl: string,
   utm?: { source?: string; medium?: string; campaign?: string; qrCode?: string }
@@ -306,6 +326,15 @@ export function saveDynamicQrs(qrs: DynamicQrCode[]): void {
   saveToStorage(DYNAMIC_QRS_KEY, qrs);
 }
 
+export function loadNfcCards(): NfcCard[] {
+  const stored = loadFromStorage<NfcCard[] | null>(NFC_CARDS_KEY, null);
+  return Array.isArray(stored) ? stored : [];
+}
+
+export function saveNfcCards(cards: NfcCard[]): void {
+  saveToStorage(NFC_CARDS_KEY, cards);
+}
+
 export function loadNetworkingCaptures(): NetworkingCapture[] {
   const stored = loadFromStorage<NetworkingCapture[] | null>(NETWORKING_CAPTURES_KEY, null);
   return Array.isArray(stored) ? stored : [];
@@ -319,6 +348,7 @@ export function saveNetworkingCaptures(captures: NetworkingCapture[]): void {
 export function captureLeadLocally(input: {
   cardSlug: string;
   qrCode?: string;
+  nfcCode?: string;
   source: "qr" | "nfc" | "direct";
   name: string;
   company?: string;
@@ -440,6 +470,7 @@ export function captureLeadLocally(input: {
     id: generateId(),
     cardSlug: input.cardSlug,
     qrCode: input.qrCode,
+    nfcCode: input.nfcCode,
     source: input.source,
     name: input.name.trim(),
     company: input.company?.trim(),
@@ -466,6 +497,12 @@ export function captureLeadLocally(input: {
     const qrs = loadDynamicQrs();
     saveDynamicQrs(
       qrs.map((q) => (q.code === input.qrCode ? { ...q, conversions: (q.conversions || 0) + 1 } : q))
+    );
+  }
+  if (input.nfcCode) {
+    const nfcs = loadNfcCards();
+    saveNfcCards(
+      nfcs.map((n) => (n.code === input.nfcCode ? { ...n, conversions: (n.conversions || 0) + 1 } : n))
     );
   }
   return capture;

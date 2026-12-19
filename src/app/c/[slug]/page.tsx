@@ -40,6 +40,7 @@ export default function PublicDigitalCardPage() {
   const searchParams = useSearchParams();
   const slug = params?.slug || "";
   const qrCode = searchParams.get("qr") || undefined;
+  const nfcCode = searchParams.get("nfc") || undefined;
   const srcParam = searchParams.get("src") || searchParams.get("utm_source") || "direct";
   const source: "qr" | "nfc" | "direct" =
     srcParam === "qr" ? "qr" : srcParam === "nfc" ? "nfc" : "direct";
@@ -154,6 +155,7 @@ export default function PublicDigitalCardPage() {
         body: JSON.stringify({
           cardSlug: card.slug,
           qrCode,
+          nfcCode,
           source,
           name: form.name.trim(),
           company: form.company.trim() || undefined,
@@ -174,6 +176,7 @@ export default function PublicDigitalCardPage() {
       captureLeadLocally({
         cardSlug: card.slug,
         qrCode,
+        nfcCode,
         source,
         name: form.name.trim(),
         company: form.company.trim() || undefined,

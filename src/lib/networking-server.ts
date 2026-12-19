@@ -6,11 +6,13 @@ import {
   DIGITAL_CARDS_KEY,
   DYNAMIC_QRS_KEY,
   NETWORKING_CAPTURES_KEY,
+  NFC_CARDS_KEY,
   QR_SCAN_EVENTS_KEY,
   normalizePhoneDigits,
   type DigitalCard,
   type DynamicQrCode,
   type NetworkingCapture,
+  type NfcCard,
   type QrScanEvent,
 } from "@/lib/networking-store";
 
@@ -156,9 +158,37 @@ export async function resolveDynamicQrAndRecordScan(code: string): Promise<Dynam
   }
 }
 
+export async function resolveNfcCardAndRecordTap(code: string): Promise<NfcCard | null> {
+  try {
+    const sync = await getDefaultSyncRow();
+    if (!sync) return null;
+    const nfcs = readJsonKey<NfcCard[]>(sync.payload, NFC_CARDS_KEY, []);
+    const nfc = nfcs.find((n) => n.code === code);
+    if (!nfc || !nfc.active) return null;
+
+    const updated = nfcs.map((n) => (n.code === code ? { ...n, taps: (n.taps || 0) + 1 } : n));
+    writeJsonKey(sync.payload, NFC_CARDS_KEY, updated);
+
+    const events = readJsonKey<QrScanEvent[]>(sync.payload, QR_SCAN_EVENTS_KEY, []);
+    const newEvent: QrScanEvent = {
+      id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+      qrCode: code,
+      source: "nfc",
+      scannedAt: new Date().toISOString(),
+    };
+    writeJsonKey(sync.payload, QR_SCAN_EVENTS_KEY, [newEvent, ...events].slice(0, 500));
+
+    await saveSyncPayload(sync.orgId, sync.payload, "nfc-tap").catch(() => undefined);
+    return nfc;
+  } catch {
+    return null;
+  }
+}
+
 export async function capturePublicLeadToSupabase(input: {
   cardSlug: string;
   qrCode?: string;
+  nfcCode?: string;
   source: "qr" | "nfc" | "direct";
   name: string;
   company?: string;
@@ -291,6 +321,7 @@ export async function capturePublicLeadToSupabase(input: {
     id: captureId,
     cardSlug: input.cardSlug,
     qrCode: input.qrCode,
+    nfcCode: input.nfcCode,
     source: input.source,
     name: input.name.trim(),
     company: input.company?.trim(),
@@ -321,6 +352,14 @@ export async function capturePublicLeadToSupabase(input: {
       sync.payload,
       DYNAMIC_QRS_KEY,
       qrs.map((q) => (q.code === input.qrCode ? { ...q, conversions: (q.conversions || 0) + 1 } : q))
+    );
+  }
+  if (input.nfcCode) {
+    const nfcs = readJsonKey<NfcCard[]>(sync.payload, NFC_CARDS_KEY, []);
+    writeJsonKey(
+      sync.payload,
+      NFC_CARDS_KEY,
+      nfcs.map((n) => (n.code === input.nfcCode ? { ...n, conversions: (n.conversions || 0) + 1 } : n))
     );
   }
 
