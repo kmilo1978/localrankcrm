@@ -5,8 +5,6 @@ import { Cloud, CloudOff, RefreshCw } from "lucide-react";
 
 const SYNC_META_KEY = "localrank_cloud_synced_at";
 const EXCLUDED_KEYS = new Set([
-  "localrank_vault_items",
-  "localrank_ai_providers",
   "ally-supports-cache",
   SYNC_META_KEY,
   "localrank_save_session",
@@ -94,7 +92,7 @@ export function CloudSyncStatus() {
       const meta = (await metaRes.json()) as { ok: boolean; exists: boolean; updatedAt: string | null };
       const localTs = localStorage.getItem(SYNC_META_KEY) || "";
 
-      if (meta.exists && meta.updatedAt && (force || !localTs || meta.updatedAt > localTs)) {
+      if (meta.exists && meta.updatedAt && (force || !localTs || meta.updatedAt !== localTs)) {
         const fullRes = await fetch("/api/sync", { cache: "no-store" });
         if (!fullRes.ok) {
           setState("offline");

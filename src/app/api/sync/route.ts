@@ -8,8 +8,6 @@ import { requireSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 const EXCLUDED_KEYS = new Set([
-  "localrank_vault_items",
-  "localrank_ai_providers",
   "ally-supports-cache",
   "localrank_cloud_synced_at",
 ]);
