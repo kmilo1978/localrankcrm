@@ -165,20 +165,9 @@ export function DigitalCardPreviewModal({
                 </p>
               )}
               {card.location && (
-                card.mapsUrl ? (
-                  <a
-                    href={card.mapsUrl.startsWith("http") ? card.mapsUrl : `https://${card.mapsUrl}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`mt-1.5 inline-flex items-center gap-1 text-[11px] underline-offset-2 hover:underline ${headerTextLight ? "text-white/90" : "text-slate-600"}`}
-                  >
-                    <MapPin className="h-3 w-3" /> {card.location}
-                  </a>
-                ) : (
-                  <p className={`mt-1.5 inline-flex items-center gap-1 text-[11px] ${headerTextLight ? "text-white/85" : "text-slate-500"}`}>
-                    <MapPin className="h-3 w-3" /> {card.location}
-                  </p>
-                )
+                <p className={`mt-1.5 inline-flex items-center gap-1 text-[11px] ${headerTextLight ? "text-white/85" : "text-slate-500"}`}>
+                  <MapPin className="h-3 w-3" /> {card.location}
+                </p>
               )}
             </div>
 
@@ -221,6 +210,12 @@ export function DigitalCardPreviewModal({
                   <div className="flex items-center gap-2 rounded-lg border px-3 py-2 text-slate-800">
                     <Globe className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
                     <span className="truncate">{card.website.replace(/^https?:\/\//, "")}</span>
+                  </div>
+                )}
+                {card.mapsUrl && (
+                  <div className="flex items-center gap-2 rounded-lg border px-3 py-2 font-medium text-slate-900">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
+                    <span className="truncate">{card.location ? `Cómo llegar · ${card.location}` : "Ver ubicación en Google Maps"}</span>
                   </div>
                 )}
                 {card.bookingUrl && (

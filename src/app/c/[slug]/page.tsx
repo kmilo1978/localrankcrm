@@ -334,20 +334,9 @@ export default function PublicDigitalCardPage() {
             </p>
           )}
           {card.location && (
-            card.mapsUrl ? (
-              <a
-                href={card.mapsUrl.startsWith("http") ? card.mapsUrl : `https://${card.mapsUrl}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`mt-2 inline-flex items-center gap-1 text-xs underline-offset-2 hover:underline ${headerTextLight ? "text-white/90" : "text-slate-600"}`}
-              >
-                <MapPin className="h-3.5 w-3.5" /> {card.location}
-              </a>
-            ) : (
-              <p className={`mt-2 inline-flex items-center gap-1 text-xs ${headerTextLight ? "text-white/80" : "text-slate-500"}`}>
-                <MapPin className="h-3.5 w-3.5" /> {card.location}
-              </p>
-            )
+            <p className={`mt-2 inline-flex items-center gap-1 text-xs ${headerTextLight ? "text-white/80" : "text-slate-500"}`}>
+              <MapPin className="h-3.5 w-3.5" /> {card.location}
+            </p>
           )}
         </div>
 
@@ -408,6 +397,17 @@ export default function PublicDigitalCardPage() {
               >
                 <Globe className="h-4 w-4 shrink-0" style={{ color: accent }} />
                 <span className="truncate">{card.website.replace(/^https?:\/\//, "")}</span>
+              </a>
+            )}
+            {card.mapsUrl && (
+              <a
+                href={card.mapsUrl.startsWith("http") ? card.mapsUrl : `https://${card.mapsUrl}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[44px] items-center gap-3 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-slate-50"
+              >
+                <MapPin className="h-4 w-4 shrink-0" style={{ color: accent }} />
+                <span>{card.location ? `Cómo llegar · ${card.location}` : "Ver ubicación en Google Maps"}</span>
               </a>
             )}
             {card.bookingUrl && (
