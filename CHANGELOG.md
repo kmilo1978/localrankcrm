@@ -4,6 +4,28 @@ Todos los cambios notables de este proyecto se documentan aquí.
 
 ---
 
+## [2026-12-19] — v2.7.0
+
+### Agregado y mejorado
+- **Dashboard Ejecutivo 100% real** (`/dashboard`): Reemplazados los datos demo por gráficas SVG en vivo (embudo del Pipeline por etapa y monto, anillo de temperatura de leads, actividad de los últimos 7 días, 3 medidores de salud comercial, top oportunidades, etiquetas y próximas reuniones).
+- **Analytics Real** (`/analytics`): Cálculos en vivo desde Contactos, Pipeline, Cartera, QR/NFC y Social, origen de leads, rendimiento por asesor y exportación CSV.
+- **Cotizador de Propuestas IA** (`/ai-quoter`): Catálogo reutilizable de servicios (precio fijo o por hora), descuento porcentual, logo de empresa, pie de página, moneda (COP/USD/EUR), botón **Guardar en Propuestas** y **Imprimir / PDF limpio**.
+- **Motor de Scoring Real** (`/scoring`): Ranking en vivo usando tus contactos, Pipeline y Propuestas con desglose exacto de puntos y reglas personalizables por etiqueta/palabra clave.
+- **Meeting Reminders con alerta sonora y popup fijo** (`src/components/meeting-reminder-popup.tsx`): Sonido repetitivo (con silenciar), ventana persistente que no se cierra sola, reprogramación rápida (`+5m`, `+10m`, `+30m`, `+1h`, `Mañana`, fecha/hora exacta) y botón **Probar alerta**.
+- **Prospección 100% funcional (sin datos falsos)**:
+  - **Social Engagement** (`/social`): Registro real de interacciones, contadores por red y envío a Contactos.
+  - **Lead Finder B2B** (`/lead-finder`): Búsqueda en tu base real (Contactos, Prospección, Proveedores y LinkedIn) + búsquedas reales externas (LinkedIn X-Ray, Google Maps) y mensajes con IA.
+  - **Enriquecimiento** (`/enrichment`): Combinaciones de correo, validación de indicativo + enlace `wa.me`, enlaces reales de investigación (LinkedIn, BuiltWith, PageSpeed, Meta Ad Library, WHOIS) y análisis con IA.
+  - **Email Finder** (`/email-finder`): Redactor conectado a IA real.
+  - **Scout Scraper** (`/scout`): Sin datos aleatorios demo; genera enlaces reales de perfil y guarda correctamente en el workspace activo.
+- **Acortador de URL real** (`/s/[code]`): Redirección pública `302` con conteo real de clics en Supabase (excluida de auth en `middleware.ts`).
+
+### Limpieza de menú y UX
+- **Reorganización de navegación**: *Centro de Ayuda* y *Auditoría* movidos a **Ajustes**. *Macros & Respuestas*, *Chat interno*, *Archivos & IA*, *Laboratorio* y *Atajos* ocultos del menú (archivos intactos).
+- **Consolidación IA**: *IA & Automatización* (`/ai-hub`), *Constructor IA* (`/ai-builder`) y *Flows* (`/flows`) retirados del menú con avisos honestos; *Automatizaciones*, *Secuencias* y *Scheduler* limpios sin contadores ni logs falsos.
+
+---
+
 ## [2026-12-19] — v2.6.0
 
 ### Agregado

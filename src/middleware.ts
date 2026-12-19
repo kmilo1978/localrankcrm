@@ -28,6 +28,7 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/c/") ||
     pathname.startsWith("/q/") ||
     pathname.startsWith("/n/") ||
+    pathname.startsWith("/s/") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/webhooks") ||
     pathname.startsWith("/api/networking") ||
