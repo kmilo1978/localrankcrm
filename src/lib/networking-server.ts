@@ -211,18 +211,38 @@ export async function capturePublicLeadToSupabase(input: {
   const normEmail = (input.email || "").trim().toLowerCase();
   const normPhone = normalizePhoneDigits(input.phone);
 
+  type ContactNote = { id: string; content: string; createdAt: string };
   type ContactRow = {
     id: string;
     name: string;
     company?: string;
+    role?: string;
     phone?: string;
     email?: string;
     website?: string;
+    image?: string;
+    archived?: boolean;
     tags?: string[];
-    notes?: string;
+    customFields?: Array<{ id: string; label: string; value: string }>;
+    notes?: ContactNote[] | string;
+    reminders?: Array<{ id: string; text: string; date: string; done: boolean }>;
     source?: string;
     createdAt?: string;
   };
+  const captureNoteText = [
+    input.website ? `Sitio web: ${input.website.trim()}` : "",
+    input.interest ? `Interés: ${input.interest}` : "",
+    input.notes || "",
+    `Captado vía ${input.source.toUpperCase()} (${input.cardSlug})`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const captureNoteObj: ContactNote = {
+    id: newId(),
+    content: captureNoteText,
+    createdAt: today,
+  };
+
   const contacts = readJsonKey<ContactRow[]>(sync.payload, "contacts", []);
   const existing = contacts.find((c) => {
     const emailMatch = normEmail && (c.email || "").trim().toLowerCase() === normEmail;
@@ -234,6 +254,17 @@ export async function capturePublicLeadToSupabase(input: {
   if (existing) {
     contactId = existing.id;
     const nextTags = Array.from(new Set([...(existing.tags || []), "Networking", "Tarjeta Digital"]));
+    const prevNotes: ContactNote[] = Array.isArray(existing.notes)
+      ? existing.notes
+      : typeof existing.notes === "string" && existing.notes.trim()
+        ? [{ id: newId(), content: existing.notes.trim(), createdAt: today }]
+        : [];
+    const prevCustom = Array.isArray(existing.customFields) ? existing.customFields : [];
+    const nextCustom =
+      input.website?.trim() && !prevCustom.some((f) => /web|sitio/i.test(f.label))
+        ? [...prevCustom, { id: newId(), label: "Sitio web", value: input.website.trim() }]
+        : prevCustom;
+
     writeJsonKey(
       sync.payload,
       "contacts",
@@ -246,6 +277,8 @@ export async function capturePublicLeadToSupabase(input: {
               email: c.email || input.email?.trim() || "",
               website: c.website || input.website?.trim() || "",
               tags: nextTags,
+              customFields: nextCustom,
+              notes: [captureNoteObj, ...prevNotes],
             }
           : c
       )
@@ -257,18 +290,18 @@ export async function capturePublicLeadToSupabase(input: {
         id: contactId,
         name: input.name.trim(),
         company: input.company?.trim() || "",
+        role: "",
         phone: input.phone?.trim() || "",
         email: input.email?.trim() || "",
         website: input.website?.trim() || "",
+        image: "",
+        archived: false,
         tags: ["Networking", "Tarjeta Digital"],
-        notes: [
-          input.website ? `Sitio web: ${input.website.trim()}` : "",
-          input.interest ? `Interés: ${input.interest}` : "",
-          input.notes || "",
-          `Captado vía ${input.source.toUpperCase()} (${input.cardSlug})`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        customFields: input.website?.trim()
+          ? [{ id: newId(), label: "Sitio web", value: input.website.trim() }]
+          : [],
+        notes: [captureNoteObj],
+        reminders: [],
         source: `networking_${input.source}`,
         createdAt: today,
       },
@@ -276,43 +309,69 @@ export async function capturePublicLeadToSupabase(input: {
     ]);
   }
 
-  // Pipeline lead
+  // Real Pipeline lead (matches pipeline/page.tsx key "leads" and exact schema)
   type StageRow = { id: string; name: string };
-  type LeadRow = {
+  type RealLeadRow = {
     id: string;
-    title: string;
-    contact?: string;
-    company?: string;
-    value?: number;
+    name: string;
+    company: string;
+    value: string;
     stageId: string;
     source?: string;
-    createdAt?: string;
+    temperature?: "hot" | "warm" | "cold";
+    whatsapp?: string;
+    email?: string;
+    tags?: string[];
+    notes?: ContactNote[];
+    reminders?: Array<{ id: string; text: string; date: string; done: boolean }>;
   };
   const stages = readJsonKey<StageRow[]>(sync.payload, "pipeline_stages", []);
-  const firstStageId = stages[0]?.id || "new";
-  const leads = readJsonKey<LeadRow[]>(sync.payload, "pipeline_leads", []);
+  const firstStageId = stages[0]?.id || "s1";
+  const leads = readJsonKey<RealLeadRow[]>(sync.payload, "leads", []);
   const dupLead = leads.find(
-    (l) => (l.contact || "").trim().toLowerCase() === input.name.trim().toLowerCase()
+    (l) =>
+      (l.name || "").trim().toLowerCase() === input.name.trim().toLowerCase() ||
+      (normEmail && (l.email || "").trim().toLowerCase() === normEmail)
   );
   let pipelineLeadId: string | undefined;
   if (!dupLead) {
     pipelineLeadId = newId();
-    writeJsonKey(sync.payload, "pipeline_leads", [
+    writeJsonKey(sync.payload, "leads", [
       {
         id: pipelineLeadId,
-        title: input.interest?.trim() || `Lead Tarjeta: ${input.name.trim()}`,
-        contact: input.name.trim(),
+        name: input.name.trim(),
         company: input.company?.trim() || "",
-        value: 0,
+        value: "$0",
         stageId: firstStageId,
-        source: `networking_${input.source}`,
-        createdAt: today,
+        source: `Tarjeta / ${input.source.toUpperCase()}`,
+        temperature: "warm",
+        whatsapp: input.phone?.trim() || "",
+        email: input.email?.trim() || "",
+        tags: ["Networking", input.source.toUpperCase()],
+        notes: [{ id: newId(), content: captureNoteText, createdAt: today }],
+        reminders: [],
       },
       ...leads,
     ]);
   } else {
     pipelineLeadId = dupLead.id;
   }
+
+  // Create automatic follow-up task so no QR/NFC lead is missed
+  const tasks = readJsonKey<Array<Record<string, unknown>>>(sync.payload, "tasks", []);
+  writeJsonKey(sync.payload, "tasks", [
+    {
+      id: newId(),
+      title: `Contactar a ${input.name.trim()} (captado vía ${input.source.toUpperCase()})`,
+      status: "pending",
+      done: false,
+      priority: "alta",
+      dueDate: today,
+      assignee: "",
+      createdAt: today,
+    },
+    ...tasks,
+  ]);
 
   // Capture record with explicit Ley 1581 consent timestamp
   const captures = readJsonKey<NetworkingCapture[]>(sync.payload, NETWORKING_CAPTURES_KEY, []);
