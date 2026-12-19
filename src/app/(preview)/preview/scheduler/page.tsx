@@ -8,11 +8,10 @@ type ScheduledTask = { id: string; name: string; type: "follow_up" | "re_engagem
 const TYPES = { follow_up: { label: "Follow-up vencidos", color: "bg-amber-100 text-amber-700" }, re_engagement: { label: "Re-engagement", color: "bg-purple-100 text-purple-700" }, reminder: { label: "Recordatorio", color: "bg-blue-100 text-blue-700" }, cleanup: { label: "Limpieza datos", color: "bg-gray-100 text-gray-700" }, report: { label: "Reporte automático", color: "bg-green-100 text-green-700" } };
 
 const SEED: ScheduledTask[] = [
-  { id: "sch1", name: "Follow-ups vencidos → recordatorio", type: "follow_up", schedule: "Cada día a las 9:00 AM", nextRun: "Mañana 9:00", lastRun: "Hoy 9:00", status: "active", runs: 45 },
-  { id: "sch2", name: "Re-engage leads sin actividad 14d", type: "re_engagement", schedule: "Cada lunes a las 10:00 AM", nextRun: "Lun 10:00", lastRun: "Lun pasado", status: "active", runs: 12 },
-  { id: "sch3", name: "Recordatorio cobros pendientes", type: "reminder", schedule: "Cada día a las 8:00 AM", nextRun: "Mañana 8:00", lastRun: "Hoy 8:00", status: "active", runs: 30 },
-  { id: "sch4", name: "Limpiar leads inactivos +90d", type: "cleanup", schedule: "Primer día del mes", nextRun: "1 Ago 2026", lastRun: "1 Jul 2026", status: "active", runs: 3 },
-  { id: "sch5", name: "Reporte semanal al equipo", type: "report", schedule: "Cada viernes a las 5:00 PM", nextRun: "Vie 17:00", lastRun: "Vie pasado", status: "paused", runs: 8 },
+  { id: "sch1", name: "Follow-ups vencidos → recordatorio (plantilla)", type: "follow_up", schedule: "Cada día a las 9:00 AM", nextRun: "Planificado", lastRun: "Nunca", status: "paused", runs: 0 },
+  { id: "sch2", name: "Re-engage leads sin actividad 14d (plantilla)", type: "re_engagement", schedule: "Cada lunes a las 10:00 AM", nextRun: "Planificado", lastRun: "Nunca", status: "paused", runs: 0 },
+  { id: "sch3", name: "Recordatorio cobros pendientes (plantilla)", type: "reminder", schedule: "Cada día a las 8:00 AM", nextRun: "Planificado", lastRun: "Nunca", status: "paused", runs: 0 },
+  { id: "sch4", name: "Reporte semanal al equipo (plantilla)", type: "report", schedule: "Cada viernes a las 5:00 PM", nextRun: "Planificado", lastRun: "Nunca", status: "paused", runs: 0 },
 ];
 
 const SCHEDULES = ["Cada hora", "Cada día a las 8:00 AM", "Cada día a las 9:00 AM", "Cada día a las 5:00 PM", "Cada lunes a las 10:00 AM", "Cada viernes a las 5:00 PM", "Primer día del mes", "Cada 15 del mes", "Personalizado"];
@@ -33,6 +32,12 @@ export default function SchedulerPage() {
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-4xl">
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+          <p className="font-semibold">Planificador de rutinas (sin ejecutor automático en servidor)</p>
+          <p className="mt-0.5">
+            Úsalo para organizar tus tareas recurrentes. Para alertas reales con sonido y ventana fija, usa <strong>Meeting Reminders</strong>.
+          </p>
+        </div>
         <div className="mb-6 flex items-center justify-between">
           <div><h1 className="text-2xl font-bold flex items-center gap-2"><Clock className="h-6 w-6 text-brand" />Scheduler</h1><p className="text-sm text-muted-foreground">Tareas programadas: follow-ups, re-engagement, recordatorios, reportes y limpieza. {activeCount} activas.</p></div>
           <button onClick={() => setShowNew(true)} className="flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Plus className="h-4 w-4" />Nueva tarea</button>

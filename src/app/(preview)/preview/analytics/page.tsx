@@ -1,157 +1,360 @@
 "use client";
 
-import { BarChart3, DollarSign, MessageSquare, Target, TrendingDown, TrendingUp, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  BarChart3,
+  DollarSign,
+  Download,
+  QrCode,
+  RefreshCw,
+  Target,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { loadFromStorage } from "@/lib/local-storage";
+import { exportToCSV } from "@/lib/email-tools";
 
-const STATS = [
-  { label: "Ingresos (30d)", value: "$48,500", change: "+18%", up: true, icon: DollarSign, color: "bg-green-50 text-green-600" },
-  { label: "Deals cerrados", value: "12", change: "+4 vs anterior", up: true, icon: Target, color: "bg-blue-50 text-blue-600" },
-  { label: "Conversaciones", value: "156", change: "+23%", up: true, icon: MessageSquare, color: "bg-purple-50 text-purple-600" },
-  { label: "Tasa de cierre", value: "34%", change: "-2%", up: false, icon: BarChart3, color: "bg-amber-50 text-amber-600" },
+type Stage = { id: string; name: string; kind: "open" | "won" | "lost" };
+type Lead = {
+  id: string;
+  name?: string;
+  company?: string;
+  value?: string;
+  stageId?: string;
+  source?: string;
+  assignee?: string;
+  temperature?: "hot" | "warm" | "cold";
+};
+type Contact = { id: string; email?: string; phone?: string; company?: string; archived?: boolean };
+type Invoice = { id: string; amount?: number; status?: string };
+type Subscription = { id: string; amount?: number; currency?: string; cycle?: string; status?: string };
+type QrItem = { id: string; scans?: number };
+type NfcItem = { id: string; taps?: number };
+type SocialItem = { id: string; platform?: string };
+
+const DEFAULT_STAGES: Stage[] = [
+  { id: "s1", name: "Nuevo", kind: "open" },
+  { id: "s2", name: "Contactado", kind: "open" },
+  { id: "s3", name: "Propuesta", kind: "open" },
+  { id: "s4", name: "Negociación", kind: "open" },
+  { id: "s5", name: "Ganado", kind: "won" },
+  { id: "s6", name: "Perdido", kind: "lost" },
 ];
 
-const REP_PERFORMANCE = [
-  { name: "Juan Pérez", deals: 5, revenue: "$22,000", conversations: 45, responseTime: "8 min", conversionRate: "38%" },
-  { name: "Ana López", deals: 4, revenue: "$18,500", conversations: 38, responseTime: "5 min", conversionRate: "42%" },
-  { name: "María Gómez", deals: 3, revenue: "$8,000", conversations: 52, responseTime: "12 min", conversionRate: "24%" },
-];
+function parseMoney(raw?: string): number {
+  if (!raw) return 0;
+  const cleaned = raw.replace(/[^\d.,-]/g, "");
+  if (!cleaned) return 0;
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+  let normalized = cleaned;
+  if (lastComma > -1 && lastDot > -1) {
+    normalized = lastComma > lastDot ? cleaned.replace(/\./g, "").replace(",", ".") : cleaned.replace(/,/g, "");
+  } else if (lastComma > -1) {
+    normalized = cleaned.length - lastComma - 1 === 3 ? cleaned.replace(/,/g, "") : cleaned.replace(",", ".");
+  } else if (lastDot > -1 && cleaned.length - lastDot - 1 === 3) {
+    normalized = cleaned.replace(/\./g, "");
+  }
+  const n = Number(normalized);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
 
-const FUNNEL_DATA = [
-  { stage: "Leads nuevos", count: 85, pct: 100, color: "bg-gray-200" },
-  { stage: "Contactados", count: 62, pct: 73, color: "bg-blue-300" },
-  { stage: "Interesados", count: 38, pct: 45, color: "bg-purple-300" },
-  { stage: "Propuesta enviada", count: 22, pct: 26, color: "bg-amber-300" },
-  { stage: "Negociación", count: 15, pct: 18, color: "bg-pink-300" },
-  { stage: "Cerrado ganado", count: 12, pct: 14, color: "bg-green-400" },
-];
-
-const ACTIVITY_DAILY = [
-  { day: "Lun", msgs: 42, deals: 2 }, { day: "Mar", msgs: 58, deals: 1 },
-  { day: "Mié", msgs: 35, deals: 3 }, { day: "Jue", msgs: 67, deals: 2 },
-  { day: "Vie", msgs: 51, deals: 4 }, { day: "Sáb", msgs: 18, deals: 0 },
-  { day: "Dom", msgs: 8, deals: 0 },
-];
-
-const CHANNELS_STATS = [
-  { name: "WhatsApp", conversations: 68, percentage: 44 },
-  { name: "Email", conversations: 32, percentage: 21 },
-  { name: "Instagram", conversations: 24, percentage: 15 },
-  { name: "LinkedIn", conversations: 18, percentage: 12 },
-  { name: "Telegram", conversations: 8, percentage: 5 },
-  { name: "Otros", conversations: 6, percentage: 3 },
-];
+function fmtMoney(n: number) {
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return `$${Math.round(n).toLocaleString("es-CO")}`;
+}
 
 export default function AnalyticsPage() {
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [stages, setStages] = useState<Stage[]>(DEFAULT_STAGES);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [subs, setSubs] = useState<Subscription[]>([]);
+  const [qrCodes, setQrCodes] = useState<QrItem[]>([]);
+  const [nfcTags, setNfcTags] = useState<NfcItem[]>([]);
+  const [social, setSocial] = useState<SocialItem[]>([]);
+
+  function refresh() {
+    setContacts(loadFromStorage<Contact[]>("contacts", []));
+    setLeads(loadFromStorage<Lead[]>("leads", []));
+    const st = loadFromStorage<Stage[]>("pipeline_stages", []);
+    setStages(st.length > 0 ? st : DEFAULT_STAGES);
+    setInvoices(loadFromStorage<Invoice[]>("cartera_invoices", []));
+    setSubs(loadFromStorage<Subscription[]>("subscriptions", []));
+    setQrCodes(loadFromStorage<QrItem[]>("dynamic_qr_codes", []));
+    setNfcTags(loadFromStorage<NfcItem[]>("nfc_tags", []));
+    setSocial(loadFromStorage<SocialItem[]>("social_interactions", []));
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const activeContacts = useMemo(() => contacts.filter((c) => !c.archived), [contacts]);
+
+  const summary = useMemo(() => {
+    const kindMap = new Map(stages.map((s) => [s.id, s.kind]));
+    let openValue = 0;
+    let wonValue = 0;
+    let wonDeals = 0;
+    let lostDeals = 0;
+
+    for (const l of leads) {
+      const val = parseMoney(l.value);
+      const kind = kindMap.get(l.stageId || "") || "open";
+      if (kind === "won") {
+        wonDeals += 1;
+        wonValue += val;
+      } else if (kind === "lost") {
+        lostDeals += 1;
+      } else {
+        openValue += val;
+      }
+    }
+
+    const closed = wonDeals + lostDeals;
+    const winRate = closed > 0 ? Math.round((wonDeals / closed) * 100) : leads.length > 0 ? Math.round((wonDeals / leads.length) * 100) : 0;
+
+    const paidInvoices = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + (i.amount || 0), 0);
+    const qrScans = qrCodes.reduce((s, q) => s + (q.scans || 0), 0);
+    const nfcTaps = nfcTags.reduce((s, n) => s + (n.taps || 0), 0);
+
+    return {
+      openValue,
+      wonValue,
+      wonDeals,
+      winRate,
+      paidInvoices,
+      qrScans,
+      nfcTaps,
+      activeSubs: subs.filter((s) => s.status === "activa" || s.status === "por_vencer").length,
+    };
+  }, [leads, stages, invoices, qrCodes, nfcTags, subs]);
+
+  const funnel = useMemo(() => {
+    const max = Math.max(1, ...stages.map((s) => leads.filter((l) => l.stageId === s.id).length));
+    const palette = ["bg-blue-500", "bg-indigo-500", "bg-purple-500", "bg-fuchsia-500", "bg-emerald-500", "bg-slate-400"];
+    return stages.map((st, idx) => {
+      const list = leads.filter((l) => l.stageId === st.id);
+      const val = list.reduce((s, l) => s + parseMoney(l.value), 0);
+      return {
+        id: st.id,
+        name: st.name,
+        count: list.length,
+        value: val,
+        pct: list.length > 0 ? Math.max(8, Math.round((list.length / max) * 100)) : 0,
+        color: st.kind === "won" ? "bg-emerald-500" : st.kind === "lost" ? "bg-slate-400" : palette[idx % palette.length]!,
+      };
+    });
+  }, [stages, leads]);
+
+  const bySource = useMemo(() => {
+    const map = new Map<string, { count: number; value: number }>();
+    for (const l of leads) {
+      const src = (l.source || "Sin fuente").trim() || "Sin fuente";
+      const cur = map.get(src) || { count: 0, value: 0 };
+      cur.count += 1;
+      cur.value += parseMoney(l.value);
+      map.set(src, cur);
+    }
+    const rows = [...map.entries()].sort((a, b) => b[1].count - a[1].count);
+    const total = Math.max(1, leads.length);
+    return rows.map(([source, data]) => ({
+      source,
+      count: data.count,
+      value: data.value,
+      pct: Math.round((data.count / total) * 100),
+    }));
+  }, [leads]);
+
+  const byAssignee = useMemo(() => {
+    const kindMap = new Map(stages.map((s) => [s.id, s.kind]));
+    const map = new Map<string, { deals: number; won: number; value: number }>();
+    for (const l of leads) {
+      const rep = (l.assignee || "Sin asignar").trim() || "Sin asignar";
+      const cur = map.get(rep) || { deals: 0, won: 0, value: 0 };
+      cur.deals += 1;
+      cur.value += parseMoney(l.value);
+      if (kindMap.get(l.stageId || "") === "won") cur.won += 1;
+      map.set(rep, cur);
+    }
+    return [...map.entries()]
+      .map(([name, data]) => ({
+        name,
+        deals: data.deals,
+        won: data.won,
+        value: data.value,
+        rate: data.deals > 0 ? Math.round((data.won / data.deals) * 100) : 0,
+      }))
+      .sort((a, b) => b.value - a.value);
+  }, [leads, stages]);
+
+  function exportReport() {
+    exportToCSV(
+      funnel.map((f) => ({
+        Etapa: f.name,
+        Tratos: f.count,
+        ValorEstimado: f.value,
+      })),
+      "analytics-pipeline-localrank"
+    );
+  }
+
   return (
     <div className="h-full overflow-y-auto p-4 md:p-6 pb-24 md:pb-6">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold flex items-center gap-2"><BarChart3 className="h-6 w-6 text-brand" />Analytics</h1>
-          <p className="text-sm text-muted-foreground">Últimos 30 días · Rendimiento de ventas y actividad</p>
+      <div className="mx-auto max-w-7xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <BarChart3 className="h-6 w-6 text-brand" />
+              Analytics Real
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Cálculo en vivo de tus Contactos, Pipeline, Cartera, QR/NFC y Social — sin datos de ejemplo.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={refresh}
+              className="flex items-center gap-1.5 rounded-md border bg-white px-3 py-2 text-xs font-medium hover:bg-gray-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Actualizar
+            </button>
+            <button
+              onClick={exportReport}
+              className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-xs font-medium text-white hover:bg-brand-hover"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Exportar CSV
+            </button>
+          </div>
         </div>
 
         {/* KPI Cards */}
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {STATS.map((s) => (
-            <div key={s.label} className="rounded-lg border bg-white p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-muted-foreground">{s.label}</p>
-                  <p className="mt-1 text-2xl font-bold">{s.value}</p>
-                  <p className={`mt-0.5 text-xs flex items-center gap-0.5 ${s.up ? "text-green-600" : "text-red-500"}`}>
-                    {s.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{s.change}
-                  </p>
-                </div>
-                <div className={`rounded-lg p-3 ${s.color}`}><s.icon className="h-5 w-5" /></div>
-              </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border bg-white p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Pipeline abierto</span>
+              <DollarSign className="h-4 w-4 text-emerald-600" />
             </div>
-          ))}
+            <p className="mt-1 text-2xl font-bold">{fmtMoney(summary.openValue)}</p>
+            <p className="text-[11px] text-muted-foreground">Ganado: {fmtMoney(summary.wonValue)}</p>
+          </div>
+          <div className="rounded-xl border bg-white p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Tasa de cierre</span>
+              <Target className="h-4 w-4 text-blue-600" />
+            </div>
+            <p className="mt-1 text-2xl font-bold">{summary.winRate}%</p>
+            <p className="text-[11px] text-muted-foreground">{summary.wonDeals} de {leads.length} tratos</p>
+          </div>
+          <div className="rounded-xl border bg-white p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Contactos activos</span>
+              <Users className="h-4 w-4 text-purple-600" />
+            </div>
+            <p className="mt-1 text-2xl font-bold">{activeContacts.length}</p>
+            <p className="text-[11px] text-muted-foreground">{social.length} interacciones sociales</p>
+          </div>
+          <div className="rounded-xl border bg-white p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">QR &amp; NFC</span>
+              <QrCode className="h-4 w-4 text-indigo-600" />
+            </div>
+            <p className="mt-1 text-2xl font-bold">{summary.qrScans + summary.nfcTaps}</p>
+            <p className="text-[11px] text-muted-foreground">{summary.qrScans} QR · {summary.nfcTaps} NFC</p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Funnel */}
-          <div className="rounded-lg border bg-white p-5">
-            <h3 className="mb-4 font-semibold">Embudo de ventas</h3>
-            <div className="space-y-2">
-              {FUNNEL_DATA.map((f) => (
-                <div key={f.stage} className="flex items-center gap-3">
-                  <span className="w-36 text-xs truncate">{f.stage}</span>
-                  <div className="flex-1 h-6 rounded bg-gray-100 overflow-hidden">
-                    <div className={`h-6 ${f.color} flex items-center px-2 transition-all`} style={{ width: `${f.pct}%` }}>
-                      <span className="text-[10px] font-bold text-slate-900">{f.count}</span>
-                    </div>
+          <div className="rounded-xl border bg-white p-5">
+            <h3 className="mb-4 font-semibold text-sm flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-brand" />
+              Embudo real del Pipeline
+            </h3>
+            <div className="space-y-3">
+              {funnel.map((f) => (
+                <div key={f.id} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium">{f.name}</span>
+                    <span className="text-muted-foreground">
+                      <strong className="text-gray-900">{f.count}</strong> · {fmtMoney(f.value)}
+                    </span>
                   </div>
-                  <span className="w-10 text-right text-xs text-muted-foreground">{f.pct}%</span>
+                  <div className="h-5 w-full overflow-hidden rounded bg-slate-100">
+                    <div
+                      className={`h-full rounded ${f.color} transition-all duration-500`}
+                      style={{ width: `${f.pct}%` }}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Weekly activity */}
-          <div className="rounded-lg border bg-white p-5">
-            <h3 className="mb-4 font-semibold">Actividad semanal</h3>
-            <div className="flex items-end gap-2 h-40">
-              {ACTIVITY_DAILY.map((d) => (
-                <div key={d.day} className="flex-1 flex flex-col items-center gap-1">
-                  <div className="w-full flex flex-col items-center gap-0.5">
-                    <div className="w-full rounded-t bg-brand/20" style={{ height: `${(d.msgs / 70) * 100}px` }}>
-                      <div className="w-full rounded-t bg-brand" style={{ height: `${(d.deals / 4) * 100}%` }} />
+          {/* Sources */}
+          <div className="rounded-xl border bg-white p-5">
+            <h3 className="mb-4 font-semibold text-sm">Origen de tus leads</h3>
+            {bySource.length === 0 ? (
+              <p className="py-8 text-center text-xs text-muted-foreground">
+                Asigna el campo <strong>Fuente del lead</strong> en Pipeline para ver qué canal trae más ventas.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {bySource.map((src) => (
+                  <div key={src.source} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium">{src.source}</span>
+                      <span className="text-muted-foreground">
+                        <strong className="text-gray-900">{src.count}</strong> ({src.pct}%) · {fmtMoney(src.value)}
+                      </span>
+                    </div>
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full rounded-full bg-brand" style={{ width: `${Math.max(4, src.pct)}%` }} />
                     </div>
                   </div>
-                  <span className="text-[10px] text-muted-foreground">{d.day}</span>
-                  <span className="text-[9px] text-muted-foreground">{d.msgs} msg</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-brand" />Deals</span>
-              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-brand/20" />Mensajes</span>
-            </div>
+                ))}
+              </div>
+            )}
           </div>
+        </div>
 
-          {/* Rep performance */}
-          <div className="rounded-lg border bg-white p-5">
-            <h3 className="mb-4 font-semibold flex items-center gap-2"><Users className="h-4 w-4" />Rendimiento por representante</h3>
+        {/* Rep Performance */}
+        <div className="rounded-xl border bg-white overflow-hidden">
+          <div className="border-b px-5 py-3.5 bg-slate-50">
+            <h3 className="font-semibold text-sm">Rendimiento por asesor asignado</h3>
+          </div>
+          {byAssignee.length === 0 ? (
+            <p className="p-8 text-center text-xs text-muted-foreground">Aún no hay oportunidades registradas en Pipeline.</p>
+          ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead><tr className="border-b">
-                  <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Rep</th>
-                  <th className="pb-2 text-center text-xs font-medium text-muted-foreground">Deals</th>
-                  <th className="pb-2 text-right text-xs font-medium text-muted-foreground">Ingresos</th>
-                  <th className="pb-2 text-center text-xs font-medium text-muted-foreground">Convos</th>
-                  <th className="pb-2 text-center text-xs font-medium text-muted-foreground">T. Resp</th>
-                  <th className="pb-2 text-center text-xs font-medium text-muted-foreground">Conv%</th>
-                </tr></thead>
-                <tbody>
-                  {REP_PERFORMANCE.map((r) => (
-                    <tr key={r.name} className="border-b last:border-0">
-                      <td className="py-2 text-sm font-medium">{r.name}</td>
-                      <td className="py-2 text-center text-sm">{r.deals}</td>
-                      <td className="py-2 text-right text-sm font-semibold text-brand">{r.revenue}</td>
-                      <td className="py-2 text-center text-sm">{r.conversations}</td>
-                      <td className="py-2 text-center text-sm">{r.responseTime}</td>
-                      <td className="py-2 text-center text-sm">{r.conversionRate}</td>
+              <table className="w-full text-xs">
+                <thead className="border-b bg-slate-50/50 text-left text-muted-foreground">
+                  <tr>
+                    <th className="px-5 py-3 font-semibold">Asesor</th>
+                    <th className="px-4 py-3 text-center font-semibold">Tratos</th>
+                    <th className="px-4 py-3 text-center font-semibold">Ganados</th>
+                    <th className="px-4 py-3 text-center font-semibold">Tasa</th>
+                    <th className="px-5 py-3 text-right font-semibold">Valor total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {byAssignee.map((rep) => (
+                    <tr key={rep.name} className="hover:bg-slate-50">
+                      <td className="px-5 py-3 font-medium">{rep.name}</td>
+                      <td className="px-4 py-3 text-center">{rep.deals}</td>
+                      <td className="px-4 py-3 text-center font-semibold text-emerald-700">{rep.won}</td>
+                      <td className="px-4 py-3 text-center">{rep.rate}%</td>
+                      <td className="px-5 py-3 text-right font-bold text-brand">{fmtMoney(rep.value)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* Channels breakdown */}
-          <div className="rounded-lg border bg-white p-5">
-            <h3 className="mb-4 font-semibold">Conversaciones por canal</h3>
-            <div className="space-y-3">
-              {CHANNELS_STATS.map((c) => (
-                <div key={c.name} className="flex items-center gap-3">
-                  <span className="w-20 text-xs">{c.name}</span>
-                  <div className="flex-1 h-3 rounded-full bg-gray-100">
-                    <div className="h-3 rounded-full bg-brand" style={{ width: `${c.percentage}%` }} />
-                  </div>
-                  <span className="w-16 text-right text-xs text-muted-foreground">{c.conversations} ({c.percentage}%)</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
