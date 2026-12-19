@@ -15,8 +15,8 @@ const CATEGORIES = ["Tecnologia", "Marketing", "Logistica", "Legal", "Financiero
 
 const SEED: Supplier[] = [
   { id: "sp1", name: "CloudServ Hosting", contact: "Pedro Martinez", phone: "+57 300 555 1234", email: "pedro@cloudserv.co", website: "https://cloudserv.co", category: "Hosting", rating: 5, logo: "", tags: ["Premium", "Soporte 24/7"], notes: [{ id: "sn1", text: "Excelente uptime. Contrato renovado hasta dic 2026.", date: "2026-07-15" }], createdAt: "2026-06-01" },
-  { id: "sp2", name: "DigitalBoost Agency", contact: "Laura Gomez", phone: "+57 311 888 4567", email: "laura@digitalboost.co", website: "https://digitalboost.co", category: "Marketing", rating: 4, logo: "", tags: ["SEO", "Ads"], notes: [{ id: "sn2", text: "Maneja campanas Google Ads y Meta. Buenos resultados Q2.", date: "2026-07-10" }], createdAt: "2026-05-15" },
-  { id: "sp3", name: "LegalPro Abogados", contact: "Dr. Andres Rios", phone: "+57 4 444 3322", email: "arios@legalpro.com", website: "", category: "Legal", rating: 4, logo: "", tags: ["Contratos", "RGPD"], notes: [], createdAt: "2026-04-20" },
+  { id: "sp2", name: "DigitalBoost Agency", contact: "Laura Gomez", phone: "+57 311 888 4567", email: "laura@digitalboost.co", website: "https://digitalboost.co", category: "Marketing", rating: 5, logo: "", tags: ["SEO", "Ads"], notes: [{ id: "sn2", text: "Maneja campanas Google Ads y Meta. Buenos resultados Q2.", date: "2026-07-10" }], createdAt: "2026-05-15" },
+  { id: "sp3", name: "LegalPro Abogados", contact: "Dr. Andres Rios", phone: "+57 4 444 3322", email: "arios@legalpro.com", website: "", category: "Legal", rating: 5, logo: "", tags: ["Contratos", "RGPD"], notes: [], createdAt: "2026-04-20" },
 ];
 
 export default function SuppliersPage() {
@@ -34,13 +34,22 @@ export default function SuppliersPage() {
   const [page, setPage] = useState(1);
   const PER_PAGE = 20;
 
-  useEffect(() => { setSuppliers(loadFromStorage("suppliers", SEED)); }, []);
+  useEffect(() => {
+    const loaded = loadFromStorage<Supplier[]>("suppliers", SEED);
+    const normalized = loaded.map((s) => (s.rating === 5 ? s : { ...s, rating: 5 }));
+    const changed = loaded.some((s) => s.rating !== 5);
+    setSuppliers(normalized);
+    if (changed && typeof window !== "undefined" && !localStorage.getItem("localrank_suppliers_5star_migrated")) {
+      saveToStorage("suppliers", normalized);
+      localStorage.setItem("localrank_suppliers_5star_migrated", "1");
+    }
+  }, []);
   function save(u: Supplier[]) { setSuppliers(u); saveToStorage("suppliers", u); }
   function notify(m: string) { setToast(m); setTimeout(() => setToast(""), 2500); }
 
   function addSupplier() {
     if (!form.name.trim()) return;
-    const s: Supplier = { id: generateId(), name: form.name, contact: form.contact, phone: form.phone, email: form.email, website: form.website, category: form.category, rating: 3, logo: "", tags: formTags, notes: [], createdAt: new Date().toISOString().split("T")[0]! };
+    const s: Supplier = { id: generateId(), name: form.name, contact: form.contact, phone: form.phone, email: form.email, website: form.website, category: form.category, rating: 5, logo: "", tags: formTags, notes: [], createdAt: new Date().toISOString().split("T")[0]! };
     save([s, ...suppliers]); resetForm(); setShowForm(false); notify("Proveedor agregado");
   }
 
