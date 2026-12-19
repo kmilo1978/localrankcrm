@@ -18,6 +18,7 @@ import {
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { pushUndo } from "@/lib/undo-store";
 import { PhoneCodeInput } from "@/components/phone-code-input";
+import { MeetingRecorder } from "@/components/meeting-recorder";
 
 type LeadNote = { id: string; content: string; createdAt: string };
 type LeadReminder = { id: string; text: string; date: string; done: boolean };
@@ -926,6 +927,24 @@ export default function PipelinePreviewPage() {
                 </button>
               </div>
             </div>
+
+            {/* Live meeting recorder + Audio upload (Gemini AI) */}
+            <MeetingRecorder
+              contactName={editingLead.name}
+              companyName={editingLead.company}
+              saveLabel="Guardar en este lead"
+              onSaveSummary={(formattedNote) => {
+                const note: LeadNote = {
+                  id: generateId(),
+                  content: formattedNote,
+                  createdAt: new Date().toISOString().split("T")[0]!,
+                };
+                const nextLead = { ...editingLead, notes: [note, ...(editingLead.notes || [])] };
+                setEditingLead(nextLead);
+                saveLeads(leads.map((l) => (l.id === editingLead.id ? nextLead : l)));
+                notify("Resumen de reunión guardado en este lead");
+              }}
+            />
 
             {/* Notes */}
             <div className="rounded-lg border bg-slate-50/70 p-4 space-y-2.5">

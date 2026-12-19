@@ -1,16 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Loader2, Mic, MicOff, Sparkles, X } from "lucide-react";
+import { Check, Loader2, Mic, MicOff, Sparkles, Upload, X } from "lucide-react";
 import { getActiveClientAiConfig } from "@/lib/ai-client";
 
 type Props = {
   contactName: string;
   companyName?: string;
+  saveLabel?: string;
   onSaveSummary: (formattedNote: string) => void;
 };
 
-export function MeetingRecorder({ contactName, companyName, onSaveSummary }: Props) {
+export function MeetingRecorder({
+  contactName,
+  companyName,
+  saveLabel = "Guardar en este contacto",
+  onSaveSummary,
+}: Props) {
+  const audioFileRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -18,6 +25,7 @@ export function MeetingRecorder({ contactName, companyName, onSaveSummary }: Pro
   const [interim, setInterim] = useState("");
   const [summary, setSummary] = useState("");
   const [summarizing, setSummarizing] = useState(false);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
 
@@ -173,6 +181,49 @@ export function MeetingRecorder({ contactName, companyName, onSaveSummary }: Pro
     }
   }
 
+  async function handleAudioFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!consent) {
+      setNotice("Primero confirma que el participante autorizó procesar esta reunión.");
+      return;
+    }
+    setNotice(null);
+    setSavedOk(false);
+    setUploadingAudio(true);
+
+    try {
+      const fd = new FormData();
+      fd.append("audio", file);
+      fd.append("contactName", contactName);
+      if (companyName) fd.append("companyName", companyName);
+
+      const res = await fetch("/api/ai/transcribe", {
+        method: "POST",
+        body: fd,
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        transcript?: string;
+        summary?: string;
+        error?: string;
+      } | null;
+
+      if (!res.ok || !data?.ok) {
+        setNotice(data?.error || "No se pudo transcribir el audio.");
+        return;
+      }
+      setTranscript(data.transcript || "");
+      setSummary(data.summary || "");
+      setNotice("Audio transcrito y resumido. Revisa el texto y pulsa Guardar.");
+    } catch {
+      setNotice("Error de red al subir el audio. Intenta con un archivo más pequeño.");
+    } finally {
+      setUploadingAudio(false);
+    }
+  }
+
   function handleSaveToContact() {
     const content = (summary || transcript).trim();
     if (!content) {
@@ -262,6 +313,23 @@ export function MeetingRecorder({ contactName, companyName, onSaveSummary }: Pro
 
         <button
           type="button"
+          onClick={() => audioFileRef.current?.click()}
+          disabled={uploadingAudio}
+          className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+        >
+          {uploadingAudio ? <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" /> : <Upload className="h-3.5 w-3.5 text-brand" />}
+          {uploadingAudio ? "Transcribiendo audio..." : "Subir audio (.mp3/.m4a/.wav)"}
+        </button>
+        <input
+          ref={audioFileRef}
+          type="file"
+          accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm"
+          onChange={(e) => void handleAudioFileUpload(e)}
+          className="hidden"
+        />
+
+        <button
+          type="button"
           onClick={summarizeWithAi}
           disabled={summarizing || !transcript.trim()}
           className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"
@@ -308,7 +376,7 @@ export function MeetingRecorder({ contactName, companyName, onSaveSummary }: Pro
           disabled={!transcript.trim() && !summary.trim()}
           className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
         >
-          <Check className="h-3.5 w-3.5" /> Guardar en este contacto
+          <Check className="h-3.5 w-3.5" /> {saveLabel}
         </button>
         {savedOk && (
           <span className="text-xs font-semibold text-emerald-700">
