@@ -4,6 +4,27 @@ Todos los cambios notables de este proyecto se documentan aquí.
 
 ---
 
+## [2026-12-19] — v2.8.0
+
+### Agregado y mejorado
+- **Tarjetas Digitales estilo Linktree** (`/networking`, `/c/[slug]`, `src/components/digital-card-preview.tsx`, `src/components/social-icon-row.tsx`):
+  - **6 redes sociales con íconos SVG reales** (Instagram, TikTok, LinkedIn, Facebook, X, YouTube y correo).
+  - **Enlaces personalizados ilimitados** con agrupación por sección y opción de destacar (`★`).
+  - **Diseño de botones y marca:** estilos *Sólido*, *Sombra dura (Pistakio)*, *Contorno* y *Cristal*; formas *Cuadrada*, *Suave* y *Píldora*; tipografías (*Moderna*, *Elegante*, *Técnica*) e imagen de fondo opcional.
+  - **Multimedia y agenda:** video de YouTube incrustado, botón dedicado **Cómo llegar (Google Maps)** y calendario/embed seguro (`<iframe>` o URL `https://`).
+  - **Vista previa móvil en vivo** dentro del editor y alineación total de campos en la API pública `/api/networking/cards/[slug]`.
+- **Servidor MCP ampliado** (`/api/mcp`):
+  - Nueva herramienta **`save_meeting_summary`** para guardar resúmenes de reuniones desde Claude directo en la ficha del contacto, en **Notas** y opcionalmente como **Tareas**.
+  - Soporte **`?key=`** y `MCP_CONNECTOR_KEY` (además de `x-mcp-api-key`) para conectores personalizados en `claude.ai`.
+  - `MCP_API_KEY` configurada y verificada en Vercel (9 herramientas activas, Bóveda bloqueada).
+- **Proveedores a 5 estrellas** (`/suppliers`): nuevos proveedores nacen con 5 estrellas por defecto y migración automática única para los existentes.
+
+### Corregido
+- **Flujos de captura QR/NFC** (`src/lib/networking-server.ts`): los leads ahora se guardan en el **Pipeline real (`leads`)**, las notas en el formato de arreglo de **Contactos** y se crea automáticamente una **tarea de seguimiento** de prioridad alta.
+- **Ajustes sin errores de carga** (`ai-providers`, `account`, `whatsapp`): corregida lectura temprana de `localStorage`, agregado botón **Configurar / Ocultar** en cada proveedor de IA y actualización inmediata al cambiar PIN o programación de backup.
+
+---
+
 ## [2026-12-19] — v2.7.0
 
 ### Agregado y mejorado

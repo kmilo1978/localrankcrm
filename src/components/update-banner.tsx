@@ -3,8 +3,20 @@
 import { useState, useEffect } from "react";
 import { Sparkles, X } from "lucide-react";
 
-const CURRENT_VERSION = "2.7.0";
+const CURRENT_VERSION = "2.8.0";
 const UPDATES = [
+  {
+    version: "2.8.0",
+    date: "19 Dic 2026",
+    title: "Tarjetas estilo Linktree + Flujos QR/NFC corregidos + MCP para Claude + Ajustes estables",
+    highlights: [
+      "Tarjetas Digitales: íconos SVG de 6 redes + correo, enlaces agrupados, estilo Sombra dura, fuentes, fondo, video YouTube, botón Google Maps, calendario/embed y vista previa móvil en vivo",
+      "QR/NFC ahora sí alimenta el Pipeline real, guarda notas dentro de Contactos y crea tarea automática de seguimiento",
+      "Servidor MCP activo en Vercel con 9 herramientas (incluyendo save_meeting_summary para resúmenes de reuniones desde Claude)",
+      "Ajustes → IA / APIs, Cuenta y WhatsApp corregidos (switches y apertura inmediata)",
+      "Proveedores configurados con 5 estrellas por defecto",
+    ],
+  },
   {
     version: "2.7.0",
     date: "19 Dic 2026",

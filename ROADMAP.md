@@ -22,6 +22,10 @@
 - [x] Prospección corregida sin datos demo (`Social Engagement`, `Lead Finder B2B`, `Enriquecimiento`, `Email Finder`, `Scout Scraper`)
 - [x] Acortador de URL con redirección pública real (`/s/[code]`) y conteo de clics en Supabase
 - [x] Menú principal reorganizado (*Centro de Ayuda* y *Auditoría* en Ajustes; módulos demo/inactivos fuera de la vista diaria)
+- [x] Tarjetas Digitales estilo Linktree (íconos SVG de redes, enlaces agrupados, estilo Sombra dura, fuentes, fondo, video YouTube, botón Google Maps, calendario/embed seguro y vista previa móvil en vivo)
+- [x] Flujos QR/NFC conectados al Pipeline real (`leads`), notas de Contactos y tarea automática de seguimiento
+- [x] Servidor MCP activo en producción (`MCP_API_KEY`, 9 herramientas incluyendo `save_meeting_summary` y soporte `?key=` para `claude.ai`)
+- [x] Auditoría de Ajustes (`IA / APIs`, `Cuenta`, `WhatsApp`) sin errores de carga y Proveedores con 5 estrellas por defecto
 
 ## Pendiente para próximas sesiones
 
