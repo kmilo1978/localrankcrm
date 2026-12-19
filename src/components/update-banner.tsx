@@ -3,8 +3,22 @@
 import { useState, useEffect } from "react";
 import { Sparkles, X } from "lucide-react";
 
-const CURRENT_VERSION = "2.5.0";
+const CURRENT_VERSION = "2.6.0";
 const UPDATES = [
+  {
+    version: "2.6.0",
+    date: "19 Dic 2026",
+    title: "Huella móvil + Eventos/ROI + OCR real + Servidor MCP + Composio ilimitado",
+    highlights: [
+      "Bloqueo rápido con huella / rostro y PIN de respaldo en cada dispositivo",
+      "Eventos / Ferias con cálculo real de CPL y ROI y QR por evento",
+      "Escáner OCR real (Tesseract.js) con cámara trasera, duplicados y guardado automático",
+      "Servidor MCP propio (/api/mcp) con 8 herramientas reales (sin Bóveda)",
+      "Composio: listado real de herramientas MCP + apps personalizadas ilimitadas",
+      "Sincronización espejo total (incluye Bóveda) con ícono compacto en el menú",
+      "Auditoría de seguridad completada en Vercel (camera=(self) activo)",
+    ],
+  },
   {
     version: "2.5.0",
     date: "19 Dic 2026",

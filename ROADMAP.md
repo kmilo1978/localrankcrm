@@ -26,6 +26,9 @@
 - [ ] Ejecutar migración `drizzle/0002_support_desk.sql` en Supabase (opcional, para soporte multi-agente desde BD)
 - [ ] Configurar credenciales de producción de Lety.ai y WhatsApp Meta Cloud API (cuando aplique)
 - [x] Servidor MCP propio protegido (`/api/mcp`, 8 herramientas reales con `MCP_API_KEY`, Bóveda excluida)
+- [x] Selector de conexiones Composio (12 rápidas + apps personalizadas ilimitadas) y listado real de herramientas MCP
+- [x] Sincronización espejo total (incluye Bóveda y proveedores IA) con ícono compacto de nube en cabecera del menú
+- [x] Auditoría de producción y seguridad en Vercel (`camera=(self)`, `401` en `/api/sync`, `0` secretos en repo)
 - [ ] Auditar `lynqu-ai-toolkit` (opcional, referencia de skills)
 
 ### Proyectos (mejoras avanzadas)

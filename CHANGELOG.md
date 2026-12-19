@@ -4,6 +4,23 @@ Todos los cambios notables de este proyecto se documentan aquí.
 
 ---
 
+## [2026-12-19] — v2.6.0
+
+### Agregado
+- **Bloqueo rápido con huella / rostro** (`src/components/biometric-lock.tsx`): Autenticación biométrica por dispositivo (Android Chrome, Windows Hello, Touch ID) con PIN de respaldo opcional desde *Ajustes → Cuenta*.
+- **Eventos / Ferias + ROI** (`/networking`): Registro de eventos con inversión, ventas, cierres, cálculo real de **CPL** y **ROI %**, y botón **«Crear QR del evento»**.
+- **Escáner OCR real** (`/ocr`, `Tesseract.js`): Reemplaza el OCR simulado por lectura real en español/inglés con cámara trasera (`camera=(self)`), detección de duplicados, vínculo a Eventos, **guardado automático** opcional y accesos directos desde *Tarjetas y QR* y *Contactos*.
+- **Servidor MCP propio** (`/api/mcp`): 8 herramientas reales (`search_contacts`, `create_contact`, `get_pipeline`, `create_lead`, `create_task`, `create_note`, `create_reminder`, `get_networking_report`) protegidas con `MCP_API_KEY` y sin acceso a la Bóveda.
+- **Composio Connect + selector ilimitado**: Listado real de herramientas MCP (`tools/list`), selector visual de 12 apps y campo **«+ Agregar otra app»** para cualquiera de los ~900 servicios de Composio, sincronizado entre PC y celular.
+- **Asistente IA ampliado**: Lectura en vivo de Tarjetas, QR, NFC, Eventos y ROI, y navegación a todas las pantallas del CRM excepto la Bóveda.
+
+### Corregido y mejorado
+- **Sincronización espejo total** (`src/components/cloud-sync.tsx`, `/api/sync`): Incluye **Bóveda** y proveedores IA (protegidos por sesión), revisa cambios cada 15s y al volver a la pestaña, y usa comparación exacta de timestamp (`!==`).
+- **Menú lateral limpio**: **Nube Sincronizada** movida a un ícono compacto de nube junto al botón de tema claro/oscuro.
+- **Auditoría de seguridad en producción**: Corregido `Permissions-Policy` (`camera=(self)`) para permitir la cámara OCR en móvil. Verificados `401` en `/api/sync`, `503` en `/api/mcp` sin clave, encabezados HTTPS y 0 secretos en el repositorio.
+
+---
+
 ## [2026-12-19] — v2.5.0
 
 ### Agregado
