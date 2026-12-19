@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef } from "react";
 import { AlertTriangle, Download, Upload, Trash2, UserX } from "lucide-react";
+import { BiometricLockSettingsCard } from "@/components/biometric-lock";
 
 export default function AccountSettingsPage() {
   const [showDelete, setShowDelete] = useState(false);
@@ -115,6 +116,9 @@ export default function AccountSettingsPage() {
         <h3 className="text-lg font-bold">Cuenta</h3>
         <p className="text-sm text-muted-foreground">Gestiona tu cuenta, exporta datos o elimina todo.</p>
       </div>
+
+      {/* Biometric Lock (Android / Desktop) */}
+      <BiometricLockSettingsCard />
 
       {/* PIN Protection */}
       <div className="rounded-lg border p-5">

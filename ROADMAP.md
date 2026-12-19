@@ -12,11 +12,11 @@
 - [x] Selector de país **Colombia (`+57`)** por defecto con otros indicativos y opción **Otro (+)**
 - [x] Grabador de reuniones en vivo con resumen IA dentro de cada contacto
 - [x] Asistente IA tipo burbuja con creación de contactos, tareas, recordatorios y reserva de reuniones en Calendario
+- [x] Bloqueo rápido con huella / rostro (WebAuthn por dispositivo + PIN de respaldo)
 
 ## Pendiente para próximas sesiones
 
 ### Seguridad y acceso móvil
-- [ ] Bloqueo rápido con huella / rostro (al abrir la app en Android `https://`)
 - [ ] Limpiar variable duplicada `ALLOW_SIGNU` en Vercel
 
 ### Networking IA (Fase B)
