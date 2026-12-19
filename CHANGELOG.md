@@ -4,6 +4,37 @@ Todos los cambios notables de este proyecto se documentan aquí.
 
 ---
 
+## [2026-12-19] — v2.5.0
+
+### Agregado
+- **Networking IA: Tarjetas digitales, QR dinámicos y NFC** (`/networking`, `/c/[slug]`, `/q/[code]`, `/n/[code]`):
+  - Tarjetas digitales personalizables (4 plantillas, paletas de colores, foto de perfil `500×500 px`, logo `400×160 px`, sitio web, servicios, agenda y redes sociales).
+  - Indicativo de país **Colombia (`+57`) por defecto** con selector de países y opción **Otro (+)** (`src/components/phone-code-input.tsx`).
+  - Tarjeta pública móvil con **código QR** y formulario **«Deja tus datos»** (con campo sitio web y autorización **Ley 1581 de 2012**) visibles por defecto, más descarga de contacto **vCard (.vcf)**.
+  - **Códigos QR dinámicos** con destino editable sin reimprimir, **Página web / Landing**, colores de QR y fondo, **imagen/logo central** (`300×300 px`, corrección alta automática) y descarga en **PNG, SVG y PDF**.
+  - **Tarjetas NFC** con enlaces únicos `/n/[code]`, conteo separado de toques y leads, botón activar/pausar y guía de grabación con **NFC Tools**.
+  - Captura automática de prospectos hacia **Contactos** y **Pipeline** con detección de duplicados por correo/teléfono.
+- **Grabador de reuniones IA dentro de cada contacto** (`src/components/meeting-recorder.tsx`): Dictado en vivo en español, casilla de autorización, resumen automático con `/api/ai/complete` (*Resumen, Puntos clave, Próximos pasos*) y guardado directo en las notas del contacto.
+- **Asistente IA tipo burbuja mejorado**: Nueva acción `create_appointment` para **reservar reuniones directamente en el Calendario**, ruta `/networking` y aviso claro en pantalla cuando el navegador bloquea el micrófono en conexiones `http://`.
+- **Composio Connect (MCP) y API v3**: Auto-detección de claves **`ck_...`** (validadas contra `https://connect.composio.dev/mcp` con `x-consumer-api-key`) y **`ak_...`** (API REST v3 con `x-api-key`), con redacción de claves y mejor contraste en avisos.
+
+### Corregido
+- **Sincronización en la nube con Supabase** (`/api/sync`, `drizzle/0003_sync_snapshot.sql`, `src/components/cloud-sync.tsx`): Escritorio y celular sincronizan automáticamente; respaldo optimizado (sin blobs pesados en `projects_v3`).
+- **Ajustes móviles (`390×844`)**: Corregidos desbordes y solapamientos en *Contactos, Tareas, Notas, Contactos fríos, Propuestas, Calendario, Checklists* y contraste del embudo en *Analytics*.
+- **Importador de respaldos**: Manejo seguro de `QuotaExceededError` en móviles.
+
+---
+
+## [2026-12-18] — v2.4.0
+
+### Agregado
+- **PWA para Android y Escritorio**: `manifest.webmanifest`, `sw.js`, `offline.html`, íconos `192/512/maskable`, botón **«Instalar aplicación»** y barra de navegación inferior móvil.
+- **Bandeja unificada estilo Libredesk**: Estados, posponer, notas internas, prioridad, SLA, CSAT, macros `/` de 1 clic, Centro de Ayuda bilingüe ES/EN, Lead Routing real y auditoría en vivo.
+- **Integración real con Lety.ai**: Endpoints `/api/lety/*`, `/api/webhooks/lety` y tarjeta de configuración en Integraciones.
+- **Asistente IA con 16+ acciones**: Lectura del CRM, creación/actualización de registros y navegación rápida.
+
+---
+
 ## [2026-07-20]
 
 ### Agregado

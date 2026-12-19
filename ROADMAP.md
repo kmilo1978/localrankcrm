@@ -1,6 +1,33 @@
 # ROADMAP — LocalRank CRM
 
-## Pendiente para futuras sesiones
+## Completado recientemente (2026-12)
+- [x] PWA para Android y escritorio (`manifest`, `sw.js`, `offline.html`, barra inferior móvil)
+- [x] Login con email/password y Google OAuth (Better Auth)
+- [x] Despliegue en Vercel (`https://localrankcrm-livid.vercel.app`)
+- [x] Sincronización automática en la nube con Supabase (`crm_sync_snapshot`)
+- [x] Conector real de Composio (soporte MCP `ck_...` y API REST v3 `ak_...`)
+- [x] Bandeja unificada estilo Libredesk (SLA, CSAT, macros, Centro de Ayuda, Lead Routing)
+- [x] Integración API + webhook con Lety.ai
+- [x] Networking IA (MVP): Tarjetas digitales, QR dinámicos con logo y colores, Tarjetas NFC, vCard y captura con Ley 1581
+- [x] Selector de país **Colombia (`+57`)** por defecto con otros indicativos y opción **Otro (+)**
+- [x] Grabador de reuniones en vivo con resumen IA dentro de cada contacto
+- [x] Asistente IA tipo burbuja con creación de contactos, tareas, recordatorios y reserva de reuniones en Calendario
+
+## Pendiente para próximas sesiones
+
+### Seguridad y acceso móvil
+- [ ] Bloqueo rápido con huella / rostro (al abrir la app en Android `https://`)
+- [ ] Limpiar variable duplicada `ALLOW_SIGNU` en Vercel
+
+### Networking IA (Fase B)
+- [ ] Módulo de Eventos / Ferias + campañas + cálculo de ROI
+- [ ] Conectar escáner OCR existente al flujo de Networking (duplicados, evento y embudo)
+
+### Canales e integraciones
+- [ ] Canales extra en Bandeja (Email real IMAP/SMTP, Instagram, Facebook, LinkedIn, etc.)
+- [ ] Ejecutar migración `drizzle/0002_support_desk.sql` en Supabase (opcional, para soporte multi-agente desde BD)
+- [ ] Configurar credenciales de producción de Lety.ai y WhatsApp Meta Cloud API (cuando aplique)
+- [ ] Auditar `lynqu-ai-toolkit` y exponer Servidor MCP propio con permisos y aprobaciones
 
 ### Proyectos (mejoras avanzadas)
 - [ ] Permisos granulares por proyecto (quien puede ver/editar/solo leer)
@@ -10,41 +37,7 @@
 - [ ] Comentarios en tareas individuales
 - [ ] Dependencias entre tareas (tarea B depende de A)
 - [ ] Vista Gantt / timeline
-- [ ] Integracion real con IA (OpenRouter) para resumenes y sugerencias
-
-### PWA + Login
-- [ ] manifest.json para instalar como app en celular
-- [ ] Service worker para cache offline
-- [ ] Login con email/password (proteger datos)
-- [ ] Login con Google OAuth
-- [ ] Sesiones persistentes con tokens
-
-### Integraciones reales
-- [ ] Conectar IA real (OpenRouter API) al asistente
-- [ ] WhatsApp API real (no solo UI)
-- [ ] Composio.dev conexion real (OAuth flow)
-- [ ] Email sending real (Resend/SendGrid)
-- [ ] Webhooks entrantes reales (n8n, Zapier)
-
-### Base de datos
-- [ ] Migrar de localStorage a Supabase (PostgreSQL)
-- [ ] Row Level Security (RLS) por organizacion
-- [ ] Multi-tenancy real (multiples empresas)
-- [ ] Backup automatico de datos
-
-### Chrome Extension
-- [ ] Publicar en Chrome Web Store
-- [ ] Convertir iconos SVG a PNG de alta calidad
-- [ ] Conectar IA real para analisis de paginas
-- [ ] Sync bidireccional con el CRM
-
-### UX/UI
-- [ ] Drag and drop nativo (no solo estados)
-- [ ] Keyboard shortcuts funcionales (no solo referencia)
-- [ ] Notificaciones push
-- [ ] Busqueda global (Cmd+K)
-- [ ] Modo offline completo
 
 ---
-Actualizado: 2026-07-18
+Actualizado: 2026-12-19
 Contacto: localrankmedellin@gmail.com

@@ -3,8 +3,34 @@
 import { useState, useEffect } from "react";
 import { Sparkles, X } from "lucide-react";
 
-const CURRENT_VERSION = "2.3.0";
+const CURRENT_VERSION = "2.5.0";
 const UPDATES = [
+  {
+    version: "2.5.0",
+    date: "19 Dic 2026",
+    title: "Networking IA (Tarjetas, QR y NFC) + Reuniones IA + Composio MCP + Sync",
+    highlights: [
+      "Tarjetas digitales con foto/logo, colores, página web, vCard y formulario Ley 1581",
+      "Códigos QR dinámicos con colores, logo central y descarga PNG, SVG y PDF",
+      "Tarjetas NFC con enlaces únicos, conteo de toques y guía para NFC Tools",
+      "Selector de país Colombia (+57) por defecto y opción Otro (+)",
+      "Grabador de reuniones en vivo con resumen IA dentro de cada contacto",
+      "Asistente IA tipo burbuja ahora agenda reuniones en el Calendario",
+      "Composio conectado con soporte para claves MCP (ck_) y API v3 (ak_)",
+      "Sincronización automática entre PC y celular vía Supabase",
+    ],
+  },
+  {
+    version: "2.4.0",
+    date: "18 Dic 2026",
+    title: "PWA Android/Escritorio + Bandeja estilo Libredesk + Lety.ai",
+    highlights: [
+      "Instalación como app (PWA) con barra de navegación inferior en celular",
+      "Bandeja unificada con SLA, CSAT, macros de 1 clic y Centro de Ayuda",
+      "Integración API y webhooks con Lety.ai",
+      "Mejoras de diseño móvil en contactos, tareas, notas, propuestas y calendario",
+    ],
+  },
   { version: "2.3.0", date: "27 Jul 2026", title: "Calendario Mes/Semana/Día + Editor Rico + Reordenar + Mobile", highlights: ["Calendario con 3 vistas: Mes, Semana y Día (timeline por horas)", "Editor de texto enriquecido en Notas, Proyectos y Tareas (negrita, itálica, links, listas, código)", "Reordenar items con ↑↓ en Checklists, Proyectos y Propuestas", "Mobile mejorado: Radar, Scout, Contactos, Compañías, Calendario, Workspace", "Checklists: items con flechas de prioridad", "Propuestas: secciones reordenables"] },
   { version: "2.2.0", date: "27 Jul 2026", title: "Agente IA con acciones + Voz + Google Login + Backup diario", highlights: ["Agente IA ejecuta acciones: crear contactos, tareas, notas, leads por voz o texto", "Input por micrófono (Web Speech API) en el asistente", "Login con Google OAuth — seguridad y acceso protegido", "Backup reminder diario a las 7pm con notificación", "Paginación en todos los módulos (Contactos, Pipeline, Cartera, Inbox, Projects, etc.)", "Etiquetas en contactos con filtro dropdown", "Social Outreach: importar CSV + edición inline", "Agente IA con acceso a TODOS los módulos del CRM", "Documentación actualizada con todas las funcionalidades"] },
   { version: "2.1.0", date: "20 Jul 2026", title: "Suscripciones, Meeting Reminders IA, Cotizador IA", highlights: ["Módulo de suscripciones y pagos recurrentes", "Meeting Reminders con IA (genera mensajes + sugiere timing)", "Cotizador de propuestas con IA", "Menú reorganizado por categorías colapsables", "50+ módulos disponibles"] },
