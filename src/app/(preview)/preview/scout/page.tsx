@@ -1,7 +1,23 @@
 "use client";
 import { useState, useEffect } from "react";
 import { AlertCircle, ArrowRight, Check, Download, ExternalLink, Globe, Loader2, Plus, RefreshCw, Search, Send, Settings, Sparkles, Upload, X, Zap } from "lucide-react";
-import { generateId } from "@/lib/local-storage";
+import { generateId, loadFromStorage, saveToStorage } from "@/lib/local-storage";
+
+function buildPlatformProfileUrl(platform: string, rawUsername: string): string {
+  const u = rawUsername.replace(/^@/, "").trim();
+  if (!u) return "";
+  switch (platform) {
+    case "instagram": return `https://www.instagram.com/${encodeURIComponent(u)}`;
+    case "tiktok": return `https://www.tiktok.com/@${encodeURIComponent(u)}`;
+    case "linkedin": return `https://www.linkedin.com/in/${encodeURIComponent(u)}`;
+    case "github": return `https://github.com/${encodeURIComponent(u)}`;
+    case "youtube": return `https://www.youtube.com/@${encodeURIComponent(u)}`;
+    case "twitch": return `https://www.twitch.tv/${encodeURIComponent(u)}`;
+    case "pinterest": return `https://www.pinterest.com/${encodeURIComponent(u)}`;
+    case "linktree": return `https://linktr.ee/${encodeURIComponent(u)}`;
+    default: return `https://www.google.com/search?q=${encodeURIComponent(u)}`;
+  }
+}
 
 type ScoutResult = {
   id: string;
@@ -114,41 +130,37 @@ export default function ScoutPage() {
         showToast(`❌ Error: ${err instanceof Error ? err.message : "No se pudo conectar con Scout API"}`);
       }
     } else {
-      // Demo mode — generate realistic data based on input username
-      await new Promise(r => setTimeout(r, 1500));
-      const usernames = bulkMode ? bulkList.split("\n").map(u => u.trim()).filter(Boolean) : [username.trim()];
-      const bios = ["CEO & Founder", "Marketing Digital | Consultor", "Desarrollador Full Stack", "Diseñadora UX/UI", "Growth Hacker | SaaS", "Community Manager", "Emprendedor | Speaker", "Data Scientist", "Product Manager", "Freelancer & Creador de contenido"];
-      const companies = ["", "TechCorp", "Digital Media", "StartupX", "AgenciaPro", "InnovateHQ", "CloudBase", "NextLevel", "CreativeLab", "DataVentures"];
-      const domains = ["gmail.com", "outlook.com", "hotmail.com"];
+      // Sin API externa configurada: crea enlaces reales verificables sin inventar correos ni teléfonos
+      const usernames = bulkMode
+        ? bulkList.split("\n").map((u) => u.trim()).filter(Boolean)
+        : [username.trim()];
 
-      const generated: ScoutResult[] = usernames.map(u => {
-        const clean = u.replace(/[@_.-]/g, " ").trim();
-        const parts = clean.split(/\s+/);
-        const firstName = parts[0] || u;
-        const lastName = parts[1] || "";
-        const displayName = lastName ? `${firstName.charAt(0).toUpperCase() + firstName.slice(1)} ${lastName.charAt(0).toUpperCase() + lastName.slice(1)}` : firstName.charAt(0).toUpperCase() + firstName.slice(1);
-        const randBio = bios[Math.floor(Math.random() * bios.length)]!;
-        const randCompany = companies[Math.floor(Math.random() * companies.length)]!;
-        const score = Math.floor(Math.random() * 40) + 55;
-        const followers = Math.floor(Math.random() * 50000) + 200;
-        const hasEmail = Math.random() > 0.3;
-        const domain = randCompany ? `${randCompany.toLowerCase().replace(/\s/g, "")}.com` : domains[Math.floor(Math.random() * domains.length)]!;
-        const email = hasEmail ? `${firstName.toLowerCase()}${lastName ? "." + lastName.toLowerCase() : ""}@${domain}` : "";
-        const hasPhone = Math.random() > 0.6;
-        const phone = hasPhone ? `+57 3${Math.floor(Math.random() * 10)}${Math.floor(Math.random() * 10)} ${Math.floor(Math.random() * 900) + 100} ${Math.floor(Math.random() * 9000) + 1000}` : "";
-        const website = randCompany ? `${randCompany.toLowerCase().replace(/\s/g, "")}.com` : "";
-
+      const generated: ScoutResult[] = usernames.map((raw) => {
+        const cleanHandle = raw.replace(/^@/, "").trim();
+        const profileUrl = buildPlatformProfileUrl(platform, cleanHandle);
+        const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(`"${cleanHandle}" ${platform} email OR contacto`)}`;
         return {
-          id: generateId(), platform, username: u, name: displayName, bio: randBio,
-          followers, email, phone, website, company: randCompany, score,
-          verified: hasEmail && score > 75, links: website ? [`https://${website}`] : [],
+          id: generateId(),
+          platform,
+          username: cleanHandle,
+          name: cleanHandle,
+          bio: "Enlace real listo para revisar (conecta Scout API si deseas extracción automática).",
+          followers: 0,
+          email: "",
+          phone: "",
+          website: profileUrl,
+          company: "",
+          score: 0,
+          verified: false,
+          links: [profileUrl, googleUrl].filter(Boolean),
           scrapedAt: new Date().toISOString().split("T")[0]!,
         };
       });
 
-      setResults(prev => [...generated, ...prev]);
-      localStorage.setItem("localrank_scout_results", JSON.stringify([...generated, ...results]));
-      showToast(`✓ ${generated.length} leads encontrados (modo demo — conecta Scout API para datos reales)`);
+      const next = [...generated, ...results];
+      setResults(next);
+      localStorage.setItem("localrank_scout_results", JSON.stringify(next));
+      showToast(`✓ ${generated.length} perfil(es) listos con enlace real`);
     }
     setLoading(false);
     setUsername("");
@@ -157,32 +169,47 @@ export default function ScoutPage() {
 
   function sendToColdContacts(result: ScoutResult) {
     try {
-      const contacts = JSON.parse(localStorage.getItem("localrank_cold_contacts") || localStorage.getItem("cold_contacts") || "[]");
-      const exists = contacts.some((c: { name: string }) => c.name === result.name);
-      if (exists) { showToast(`⚠️ "${result.name}" ya existe en Contactos Fríos`); return; }
+      const contacts = loadFromStorage<Array<Record<string, unknown>>>("cold_contacts", []);
+      const exists = contacts.some((c) => String(c.name || "").toLowerCase() === result.name.toLowerCase());
+      if (exists) { showToast(`⚠️ "${result.name}" ya existe en Prospección`); return; }
       contacts.unshift({
         id: generateId(), name: result.name, phone: result.phone, website: result.website,
         category: result.company || result.platform, rating: 0, reviews: 0, address: "",
         description: result.bio, clase: result.verified ? "Cliente caliente" : "No verificado",
-        motivo: `Scout: ${result.platform} · Score ${result.score}`, score: result.score,
-        stageId: "cs1", notes: `Scrapeado desde ${result.platform} (@${result.username})\nEmail: ${result.email}\nLinks: ${result.links.join(", ")}`,
+        motivo: `Scout: ${result.platform}`, score: result.score,
+        stageId: "cs1", notes: `Perfil ${result.platform} (@${result.username})\nEmail: ${result.email || "Pendiente"}\nLinks: ${result.links.join(", ")}`,
         addedAt: new Date().toISOString().split("T")[0]!, customFields: [
-          { id: generateId(), label: "Email", value: result.email },
+          ...(result.email ? [{ id: generateId(), label: "Email", value: result.email }] : []),
           { id: generateId(), label: "Plataforma", value: result.platform },
           { id: generateId(), label: "Username", value: `@${result.username}` },
-          { id: generateId(), label: "Seguidores", value: result.followers.toLocaleString() },
         ], outreachChannel: result.platform === "linkedin" ? "linkedin" : result.platform === "instagram" ? "instagram" : "email", followUps: [],
       });
-      localStorage.setItem("cold_contacts", JSON.stringify(contacts));
-      showToast(`✓ "${result.name}" enviado a Contactos Fríos`);
+      saveToStorage("cold_contacts", contacts);
+      showToast(`✓ "${result.name}" enviado a Prospección`);
     } catch { showToast("❌ Error al enviar"); }
   }
 
   function sendToContacts(result: ScoutResult) {
     try {
-      const contacts = JSON.parse(localStorage.getItem("localrank_contacts") || localStorage.getItem("contacts") || "[]");
-      contacts.unshift({ id: generateId(), name: result.name, phone: result.phone, email: result.email, company: result.company, role: result.bio.slice(0, 50), image: "", archived: false, createdAt: new Date().toISOString().split("T")[0]!, customFields: [], notes: [], reminders: [] });
-      localStorage.setItem("contacts", JSON.stringify(contacts));
+      const contacts = loadFromStorage<Array<Record<string, unknown>>>("contacts", []);
+      const exists = contacts.some((c) => String(c.name || "").toLowerCase() === result.name.toLowerCase());
+      if (exists) { showToast(`⚠️ "${result.name}" ya existe en Contactos`); return; }
+      contacts.unshift({
+        id: generateId(),
+        name: result.name,
+        phone: result.phone,
+        email: result.email,
+        company: result.company,
+        role: result.platform,
+        image: "",
+        archived: false,
+        tags: [result.platform, "Scout"],
+        createdAt: new Date().toISOString().split("T")[0]!,
+        customFields: result.website ? [{ id: generateId(), label: "Perfil", value: result.website }] : [],
+        notes: [],
+        reminders: [],
+      });
+      saveToStorage("contacts", contacts);
       showToast(`✓ "${result.name}" enviado a Contactos`);
     } catch { showToast("❌ Error al enviar"); }
   }
@@ -216,8 +243,8 @@ export default function ScoutPage() {
             <button onClick={() => setShowConfig(!showConfig)} className="flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-gray-50">
               <Settings className="h-3.5 w-3.5" />Configurar API
             </button>
-            <span className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${config.apiUrl ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
-              {config.apiUrl ? "✓ API conectada" : "⚡ Modo demo"}
+            <span className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${config.apiUrl ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-800"}`}>
+              {config.apiUrl ? "✓ API conectada" : "Enlaces reales (sin API)"}
             </span>
           </div>
         </div>
