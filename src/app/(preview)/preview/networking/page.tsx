@@ -9,6 +9,7 @@ import {
   CreditCard,
   Download,
   ExternalLink,
+  Eye,
   ImagePlus,
   Plus,
   QrCode,
@@ -51,6 +52,7 @@ import {
   type QrTargetType,
 } from "@/lib/networking-store";
 import { QrCodeView } from "@/components/qr-code-view";
+import { DigitalCardPreviewModal } from "@/components/digital-card-preview";
 import { PhoneCodeInput } from "@/components/phone-code-input";
 import { QrScannerModal } from "@/components/qr-scanner-modal";
 
@@ -94,6 +96,7 @@ export default function NetworkingPage() {
   const [toast, setToast] = useState("");
   const [showQrScanner, setShowQrScanner] = useState(false);
   const [origin, setOrigin] = useState("");
+  const [previewCardId, setPreviewCardId] = useState<string | null>(null);
   const [servicesDraft, setServicesDraft] = useState("");
   const [cardTagsDraft, setCardTagsDraft] = useState("");
   const [cardTagFilter, setCardTagFilter] = useState("all");
@@ -779,6 +782,13 @@ export default function NetworkingPage() {
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewCardId(card.id)}
+                        className="inline-flex items-center gap-1 rounded border border-brand/40 bg-brand/5 px-2 py-1 text-[11px] font-semibold text-brand hover:bg-brand/10"
+                      >
+                        <Eye className="h-3 w-3" /> Vista previa
+                      </button>
                       <button
                         type="button"
                         onClick={() => copyText(publicUrl, "Enlace de tarjeta")}
@@ -2236,6 +2246,16 @@ export default function NetworkingPage() {
           notify(`"${name}" guardado desde código QR`);
         }}
       />
+
+      {previewCardId && (() => {
+        const cardToPreview = cards.find((c) => c.id === previewCardId);
+        return cardToPreview ? (
+          <DigitalCardPreviewModal
+            card={cardToPreview}
+            onClose={() => setPreviewCardId(null)}
+          />
+        ) : null;
+      })()}
     </div>
   );
 }
