@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { loadFromStorage, saveToStorage } from "@/lib/local-storage";
 
-const COMPOSIO_CATALOG = [
+const COMPOSIO_CATALOG: CatalogApp[] = [
   { slug: "gmail", name: "Gmail", category: "Correo" },
   { slug: "googlecalendar", name: "Google Calendar", category: "Agenda" },
   { slug: "googlesheets", name: "Google Sheets", category: "Hojas" },
@@ -27,6 +27,9 @@ const COMPOSIO_CATALOG = [
 ];
 
 const SELECTED_APPS_KEY = "composio_selected_apps";
+const CUSTOM_APPS_KEY = "composio_custom_apps";
+
+type CatalogApp = { slug: string; name: string; category: string; custom?: boolean };
 
 type ConnectedAccount = { id: string; toolkit: string; status: string };
 type AuthConfig = { id: string; name: string; toolkit: string };
@@ -57,11 +60,43 @@ export function ComposioIntegrationCard() {
   const [errorMsg, setErrorMsg] = useState("");
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [selectedApps, setSelectedApps] = useState<string[]>([]);
+  const [customApps, setCustomApps] = useState<CatalogApp[]>([]);
+  const [customAppInput, setCustomAppInput] = useState("");
 
   useEffect(() => {
     setSelectedApps(loadFromStorage<string[]>(SELECTED_APPS_KEY, ["gmail", "googlecalendar", "googlesheets"]));
+    setCustomApps(loadFromStorage<CatalogApp[]>(CUSTOM_APPS_KEY, []));
     void loadStatus();
   }, []);
+
+  function addCustomApp() {
+    const raw = customAppInput.trim();
+    if (!raw) return;
+    const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (!slug) return;
+    const existsInAll =
+      COMPOSIO_CATALOG.some((a) => a.slug === slug) || customApps.some((a) => a.slug === slug);
+    if (!existsInAll) {
+      const nextCustom = [...customApps, { slug, name: raw, category: "Personalizada", custom: true }];
+      setCustomApps(nextCustom);
+      saveToStorage(CUSTOM_APPS_KEY, nextCustom);
+    }
+    if (!selectedApps.includes(slug)) {
+      const nextSel = [...selectedApps, slug];
+      setSelectedApps(nextSel);
+      saveToStorage(SELECTED_APPS_KEY, nextSel);
+    }
+    setCustomAppInput("");
+  }
+
+  function removeCustomApp(slug: string) {
+    const nextCustom = customApps.filter((a) => a.slug !== slug);
+    setCustomApps(nextCustom);
+    saveToStorage(CUSTOM_APPS_KEY, nextCustom);
+    const nextSel = selectedApps.filter((s) => s !== slug);
+    setSelectedApps(nextSel);
+    saveToStorage(SELECTED_APPS_KEY, nextSel);
+  }
 
   function toggleApp(slug: string) {
     setSelectedApps((prev) => {
@@ -298,7 +333,7 @@ export function ComposioIntegrationCard() {
             </a>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            {COMPOSIO_CATALOG.map((app) => {
+            {[...COMPOSIO_CATALOG, ...customApps].map((app) => {
               const checked = selectedApps.includes(app.slug);
               const isConnected =
                 accounts.some((a) => a.toolkit.toLowerCase().includes(app.slug)) ||
@@ -337,6 +372,19 @@ export function ComposioIntegrationCard() {
                         {checked ? "Seleccionada" : "Inactiva"}
                       </span>
                     )}
+                    {app.custom && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeCustomApp(app.slug);
+                        }}
+                        className="rounded px-1 text-[10px] text-red-600 hover:bg-red-50"
+                        title="Quitar app personalizada"
+                      >
+                        ✕
+                      </button>
+                    )}
                     {checked && matchingCfg && !isConnected && (
                       <button
                         type="button"
@@ -354,6 +402,28 @@ export function ComposioIntegrationCard() {
                 </div>
               );
             })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <input
+              value={customAppInput}
+              onChange={(e) => setCustomAppInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustomApp();
+                }
+              }}
+              placeholder="Agregar otra app (ej: Stripe, Airtable, Shopify, Zoom, Discord...)"
+              className="min-w-[220px] flex-1 rounded-md border bg-background px-3 py-1.5 text-xs focus:border-brand focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={addCustomApp}
+              disabled={!customAppInput.trim()}
+              className="rounded-md bg-indigo-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+            >
+              + Agregar otra app
+            </button>
           </div>
         </div>
 
