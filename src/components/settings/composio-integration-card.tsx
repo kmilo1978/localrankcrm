@@ -561,7 +561,7 @@ export function ComposioIntegrationCard() {
           </div>
         )}
 
-        {status?.connected && authConfigs.length === 0 && (
+        {status?.connected && status.mode !== "mcp" && authConfigs.length === 0 && (
           <p className="text-xs text-muted-foreground">
             Conexión verificada con Composio. Ahora crea una configuración de autenticación (por ejemplo Gmail o Google Calendar) en{" "}
             <a href="https://app.composio.dev/apps" target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">

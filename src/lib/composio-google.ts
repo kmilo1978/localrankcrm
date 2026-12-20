@@ -167,34 +167,31 @@ export function parseCalendarSummary(data: unknown): GoogleEvent[] {
 }
 
 /**
- * Composio guarda respuestas grandes en un archivo remoto en vez de devolverlas.
- * Por eso se piden pocos correos por vez y, si aun así es demasiado, se reintenta con menos.
+ * Una página de correos. Composio guarda respuestas grandes en un archivo remoto en vez de
+ * devolverlas, por eso se reintenta con menos mensajes. Una página por petición mantiene cada
+ * llamada por debajo de los límites de tiempo de Vercel; el cliente encadena las páginas.
  */
-export async function fetchGmailInbox(apiKey: string, max = 20): Promise<GmailMessage[]> {
-  const target = Math.min(Math.max(max, 1), 30);
-  const deadline = Date.now() + 40_000;
-  const all: GmailMessage[] = [];
-  let size = 10;
-  let pageToken: string | undefined;
-  let attempts = 0;
-  while (all.length < target && Date.now() < deadline && attempts++ < 12) {
+export async function fetchGmailPage(
+  apiKey: string,
+  opts: { size?: number; pageToken?: string } = {}
+): Promise<{ messages: GmailMessage[]; nextPageToken?: string; size: number }> {
+  let size = Math.min(Math.max(opts.size ?? 10, 1), 10);
+  for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const data = await executeComposioTool<{ nextPageToken?: string }>(apiKey, "GMAIL_FETCH_EMAILS", {
-        max_results: Math.min(size, target - all.length),
+        max_results: size,
         verbose: true,
         include_payload: false,
         label_ids: ["INBOX"],
-        ...(pageToken ? { page_token: pageToken } : {}),
+        ...(opts.pageToken ? { page_token: opts.pageToken } : {}),
       });
-      all.push(...parseGmailMessages(data));
-      pageToken = data?.nextPageToken || undefined;
-      if (!pageToken) break;
+      return { messages: parseGmailMessages(data), nextPageToken: data?.nextPageToken || undefined, size };
     } catch (err) {
       if (!(err instanceof Error) || err.message !== RESPONSE_TOO_LARGE || size <= 1) throw err;
       size = size > 5 ? 5 : size > 3 ? 3 : 1;
     }
   }
-  return all;
+  throw new Error("No se pudieron leer los correos (respuesta demasiado grande).");
 }
 
 export async function fetchCalendarEvents(apiKey: string, from: Date, to: Date): Promise<GoogleEvent[]> {
