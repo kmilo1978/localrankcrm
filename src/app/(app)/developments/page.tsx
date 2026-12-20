@@ -159,7 +159,7 @@ export default function DevelopmentsPage() {
   const [timerInitialMinutes, setTimerInitialMinutes] = useState<number>(15);
 
   // AI agent state
-  const [aiLoading, setAiLoading] = useState<"advisor" | "categories" | null>(null);
+  const [aiLoading, setAiLoading] = useState<"advisor" | "categories" | string | null>(null);
   const [aiReport, setAiReport] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -632,6 +632,52 @@ export default function DevelopmentsPage() {
       setAiReport(fallbackReport);
     } finally {
       setAiLoading(null);
+    }
+  };
+
+  // AI: Per-project Technical & Market Analyst (saved on the item so it isn't re-run constantly)
+  const handleProjectAnalyst = async (item: DevelopmentItem) => {
+    setAiLoading(`analyst_${item.id}`);
+    setExpandedId(item.id);
+    const progress = getDevelopmentProgress(item);
+    const others = items
+      .filter((x) => x.id !== item.id && x.scale !== "done")
+      .map((x) => `${x.name} (${getDevelopmentProgress(x)}%, potencial ${x.potentialScore}/5)`)
+      .join(", ");
+
+    const complexityLabel =
+      item.easeScore >= 4 ? "Baja / Manejable" : item.easeScore === 3 ? "Media" : "Alta (conviene dividir en pasos cortos)";
+    const fallbackSummary = [
+      `🔧 **Complejidad técnica:** ${complexityLabel} (facilidad ${item.easeScore}/5 · avance ${progress}%).`,
+      `📈 **Mercado y potencial:** ${item.potentialScore}/5 estrellas (${KIND_META[item.kind].label}). Herramientas base: ${item.tools.join(", ") || "por definir"}.`,
+      `🧭 **Recomendación:** ${
+        progress >= 60
+          ? `Conviene **continuar y terminar "${item.name}"** antes de abrir otro frente porque ya llevas ${progress}%.`
+          : item.potentialScore >= 4
+            ? `Alto potencial comercial: define un producto mínimo (1 sola función) y pruébalo rápido antes de seguir construyendo.`
+            : `Si tienes otro proyecto más cercano a terminarse, considera dejar este en **2ª escala (En cola)**.`
+      }`,
+      `📝 **Resumen ejecutivo:** ${item.description || item.name}. Siguiente paso: ${getNextAction(item)?.title || "definir el próximo micro-paso"}.`,
+    ].join("\n\n");
+
+    let reportText = fallbackSummary;
+    try {
+      const prompt = `Eres un Analista Técnico y de Mercado práctico. Responde en español sencillo, claro y sin jerga innecesaria. Analiza este proyecto y entrega exactamente 4 bloques cortos:\n1) 🔧 **Complejidad técnica** (baja/media/alta y qué podría frenarlo)\n2) 📈 **Mercado y potencial** (quién pagaría, demanda y cómo monetizar)\n3) 🧭 **¿Seguir o cambiar a otro?** (comparando con sus otros proyectos activos)\n4) 📝 **Resumen ejecutivo** (2 líneas para no repetir este análisis)\n\nProyecto:\n- Nombre: ${item.name}\n- De qué se trata: ${item.description || "No indicado"}\n- Categoría: ${item.category}\n- Tipo: ${KIND_META[item.kind].label}\n- Avance: ${progress}%\n- Etiquetas: ${item.tags.join(", ") || "ninguna"}\n- Herramientas: ${item.tools.join(", ") || "ninguna"}\n- Estrellas -> Comercial: ${item.potentialScore}/5, Interna: ${item.internalScore}/5, Facilidad: ${item.easeScore}/5\n- Otros proyectos activos: ${others || "ninguno"}`;
+      const resp = await crmAI(prompt);
+      if (resp && resp.trim().length > 25) {
+        reportText = resp.trim();
+      }
+    } catch {
+      // Uses fallbackSummary
+    } finally {
+      const now = new Date().toISOString();
+      updateItem(item.id, (i) => ({
+        ...i,
+        analystReport: reportText,
+        analystUpdatedAt: now,
+      }));
+      setAiLoading(null);
+      showToast(`Análisis guardado en "${item.name}"`);
     }
   };
 
@@ -1127,6 +1173,16 @@ export default function DevelopmentsPage() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => handleProjectAnalyst(item)}
+                        disabled={aiLoading === `analyst_${item.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                        title="Analizar complejidad, mercado y guardar resumen"
+                      >
+                        <Bot className="h-3.5 w-3.5" />
+                        {aiLoading === `analyst_${item.id}` ? "Analizando..." : "Analista técnico"}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openEditModal(item)}
                         className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50"
                       >
@@ -1158,7 +1214,26 @@ export default function DevelopmentsPage() {
 
                 {/* Expanded workspace: Where I left off + Checklist + Reminders */}
                 {isExpanded && (
-                  <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
+                  <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                    {item.analystReport && (
+                      <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                            <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                            Resumen guardado del Analista Técnico & Mercado
+                          </span>
+                          <span className="text-[11px] text-indigo-600">
+                            {item.analystUpdatedAt
+                              ? `Guardado: ${new Date(item.analystUpdatedAt).toLocaleDateString("es-CO")}`
+                              : ""}
+                          </span>
+                        </div>
+                        <div className="whitespace-pre-line text-xs leading-relaxed text-slate-700">
+                          {item.analystReport}
+                        </div>
+                      </div>
+                    )}
+                    <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-3">
                       <div>
                         <label className="text-xs font-semibold text-slate-700">
@@ -1334,6 +1409,7 @@ export default function DevelopmentsPage() {
                         </div>
                       </div>
                     </div>
+                  </div>
                   </div>
                 )}
               </div>
