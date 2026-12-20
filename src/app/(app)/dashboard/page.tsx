@@ -199,7 +199,9 @@ export default function DashboardPage() {
 
   function loadAll() {
     setContacts(loadFromStorage<Contact[]>("contacts", []));
-    setLeads(loadFromStorage<Lead[]>("leads", []));
+    // El Pipeline guarda sus tratos en "pipeline_leads" (no en "leads"): de ahí salen
+    // el banner superior, el embudo, la temperatura y las top oportunidades.
+    setLeads(loadFromStorage<Lead[]>("pipeline_leads", []));
     const savedStages = loadFromStorage<Stage[]>("pipeline_stages", []);
     setStages(savedStages.length > 0 ? savedStages : DEFAULT_STAGES);
     setTasks(loadFromStorage<Task[]>("tasks", []));
