@@ -41,6 +41,10 @@ import {
   saveDevelopments,
 } from "@/lib/developments-store";
 import { crmAI } from "@/lib/ai-client";
+import {
+  DevelopmentReminderPopup,
+  ENCOURAGING_PHRASES,
+} from "@/components/development-reminder-popup";
 import { generateId } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 
@@ -162,6 +166,7 @@ export default function DevelopmentsPage() {
   const [aiLoading, setAiLoading] = useState<"advisor" | "categories" | string | null>(null);
   const [aiReport, setAiReport] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [phraseIdx, setPhraseIdx] = useState<number>(0);
 
   useEffect(() => {
     setItems(loadDevelopments());
@@ -744,6 +749,20 @@ export default function DevelopmentsPage() {
             Nuevo desarrollo
           </button>
         </div>
+      </div>
+
+      {/* Calm Daily Encouragement Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50/70 via-white to-sky-50/60 px-4 py-2.5 text-xs text-slate-700">
+        <span className="italic">
+          💚 {ENCOURAGING_PHRASES[phraseIdx % ENCOURAGING_PHRASES.length]}
+        </span>
+        <button
+          type="button"
+          onClick={() => setPhraseIdx((i) => i + 1)}
+          className="rounded-lg border border-emerald-200/70 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
+        >
+          Otra frase
+        </button>
       </div>
 
       {/* KPI Cards */}
@@ -1784,6 +1803,9 @@ export default function DevelopmentsPage() {
           </div>
         );
       })()}
+
+      {/* Scheduled Reminder Popup */}
+      <DevelopmentReminderPopup onStartTimer={startFocusTimer} />
 
       {/* Toast */}
       {toast && (
