@@ -352,3 +352,90 @@ export function rowsToCsv(rows: Row[]): string {
   const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
   return [cols.map(esc).join(","), ...flat.map((r) => cols.map((c) => esc(r[c] || "")).join(","))].join("\n");
 }
+
+// ───────────── Catálogo público y rankings ─────────────
+
+export const CATEGORY_ES: Record<string, string> = {
+  "social-media": "Redes sociales",
+  search: "Búsqueda y SEO",
+  "lead-generation": "Generación de leads",
+  web: "Herramientas web",
+  ecommerce: "E-commerce",
+  ai: "IA generativa",
+  data: "Datos",
+  crypto: "Cripto y DeFi",
+  news: "Noticias",
+  phone: "Teléfono y mensajería",
+  compute: "Cómputo y almacenamiento",
+  finance: "Finanzas",
+  travel: "Viajes",
+  scrapers: "Scrapers",
+  email: "Email y comunicación",
+};
+
+export type RankingBoardId = "most-used-tools" | "most-called-endpoints" | "fastest-growing-endpoints" | "new-endpoints";
+
+export const RANKING_BOARDS: { id: RankingBoardId; label: string; kind: "providers" | "endpoints"; windows: ("7d" | "30d")[] }[] = [
+  { id: "most-used-tools", label: "Herramientas más usadas", kind: "providers", windows: ["7d", "30d"] },
+  { id: "most-called-endpoints", label: "Fuentes más llamadas", kind: "endpoints", windows: ["7d", "30d"] },
+  { id: "fastest-growing-endpoints", label: "Crecimiento más rápido", kind: "endpoints", windows: ["7d"] },
+  { id: "new-endpoints", label: "Nuevas fuentes", kind: "endpoints", windows: ["7d"] },
+];
+
+export type RankingRow = {
+  rank: number;
+  provider: string;
+  name: string;
+  providerName?: string;
+  endpoint?: string;
+  category?: string;
+  blurb?: string;
+  example?: string;
+  runs: number;
+  wow: number | null;
+  endpoints?: number;
+  topEndpoint?: string;
+};
+
+export type CatalogEndpoint = {
+  provider: string;
+  providerDisplayName?: string;
+  providerDisplayDescription?: string;
+  endpoint: string;
+  displayName?: string;
+  displayDescription?: string;
+  price?: MonidPrice;
+  tags?: string[];
+  categories?: string[];
+};
+
+/** 4603 → "4.603" (separador de miles siempre, también con 4 dígitos) */
+export function thousands(n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** 1.290.000 → "1,3 M"; 54.200 → "54 mil" */
+export function compactNumber(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1).replace(".", ",")} M`;
+  if (n >= 10_000) return `${Math.round(n / 1000)} mil`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(".", ",")} mil`;
+  return String(n);
+}
+
+/** 0.2389 → "+24 %"; null → "Nuevo" */
+export function formatGrowth(wow: number | null | undefined): string {
+  if (wow === null || wow === undefined) return "Nuevo";
+  const pct = Math.round(wow * 100);
+  return `${pct > 0 ? "+" : ""}${pct} %`;
+}
+
+export function catalogToSource(e: CatalogEndpoint): MonidSource {
+  return {
+    provider: e.provider,
+    providerName: e.providerDisplayName,
+    endpoint: e.endpoint,
+    description: e.displayDescription || e.displayName,
+    price: e.price,
+    tags: e.tags,
+  };
+}

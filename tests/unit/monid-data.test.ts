@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildInput,
+  catalogToSource,
+  compactNumber,
+  formatGrowth,
+  thousands,
   extractRows,
   formatPrice,
   pickColumns,
@@ -84,5 +88,21 @@ describe("monid-data", () => {
     const rows = [{ title: 'A "x"', phone: "1", zzz: "q" }];
     expect(pickColumns(rows, 2)).toEqual(["title", "phone"]);
     expect(rowsToCsv(rows)).toContain('"A ""x"""');
+  });
+
+  it("formatea cifras del catálogo y rankings", () => {
+    expect(thousands(4603)).toBe("4.603");
+    expect(thousands(865)).toBe("865");
+    expect(compactNumber(5_084_483)).toBe("5,1 M");
+    expect(compactNumber(414_000)).toBe("414 mil");
+    expect(compactNumber(950)).toBe("950");
+    expect(formatGrowth(0.2389)).toBe("+24 %");
+    expect(formatGrowth(-0.218)).toBe("-22 %");
+    expect(formatGrowth(null)).toBe("Nuevo");
+  });
+
+  it("convierte un endpoint del catálogo en fuente ejecutable", () => {
+    const src = catalogToSource({ provider: "litescrape", providerDisplayName: "Litescrape", endpoint: "/google/local", displayName: "Local", displayDescription: "Negocios locales", price: { type: "PER_CALL", amount: { value: 0.00015, currency: "USD" } } });
+    expect(src).toMatchObject({ provider: "litescrape", endpoint: "/google/local", providerName: "Litescrape", description: "Negocios locales" });
   });
 });
