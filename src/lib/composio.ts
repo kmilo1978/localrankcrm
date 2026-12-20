@@ -254,14 +254,14 @@ export async function findOrCreateComposioAuthConfig(
   return createComposioManagedAuthConfig(apiKey, slug);
 }
 
-/**
- * Modo MCP Connect (clave ck_): pide a Composio el enlace de autorización
- * con la meta-herramienta COMPOSIO_MANAGE_CONNECTIONS.
- */
-export async function createComposioMcpConnectLink(
+type McpEnvelope = { successful?: boolean; data?: unknown; error?: string | null };
+
+/** Llama una meta-herramienta de Composio Connect (MCP) y devuelve el JSON interno ya parseado. */
+export async function callComposioMcpTool(
   apiKey: string,
-  toolkitSlug: string
-): Promise<string> {
+  name: string,
+  args: Record<string, unknown>
+): Promise<McpEnvelope> {
   const res = await fetch(COMPOSIO_MCP_URL, {
     method: "POST",
     headers: {
@@ -271,27 +271,146 @@ export async function createComposioMcpConnectLink(
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
-      id: 3,
+      id: Date.now() % 100000,
       method: "tools/call",
-      params: {
-        name: "COMPOSIO_MANAGE_CONNECTIONS",
-        arguments: { toolkits: [toolkitSlug] },
-      },
+      params: { name, arguments: args },
     }),
     cache: "no-store",
+    signal: AbortSignal.timeout(55_000),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`Composio MCP HTTP ${res.status}: ${body.slice(0, 160)}`);
   }
-  const raw = await res.text().catch(() => "");
-  const urls = raw.replace(/\\\//g, "/").match(/https:\/\/[^\s"'\\<>)]+/g) || [];
-  const link = urls.find((u) => /composio\.dev/.test(u) && !/\/mcp$/.test(u) && /connect|link|auth|oauth/i.test(u))
-    || urls.find((u) => !/\/mcp$/.test(u));
-  if (!link) {
-    throw new Error(`Composio no devolvió un enlace de autorización para ${toolkitSlug}.`);
+  const raw = await res.text();
+  const dataLine = raw
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("data:"))
+    .map((l) => l.slice(5).trim())
+    .pop();
+  const rpc = JSON.parse(dataLine || raw.trim()) as {
+    result?: { isError?: boolean; content?: Array<{ text?: string }> };
+    error?: { message?: string };
+  };
+  if (rpc.error?.message) throw new Error(rpc.error.message);
+  const text = rpc.result?.content?.[0]?.text || "";
+  let inner: McpEnvelope;
+  try {
+    inner = JSON.parse(text) as McpEnvelope;
+  } catch {
+    throw new Error(text.slice(0, 200) || "Respuesta vacía de Composio.");
   }
-  return link;
+  if (rpc.result?.isError || inner.successful === false) {
+    throw new Error(String(inner.error || text).slice(0, 200));
+  }
+  return inner;
+}
+
+export type ComposioToolkitConnection = {
+  toolkit: string;
+  status: string;
+  accounts: Array<{ id: string; status: string; email?: string }>;
+  redirectUrl?: string;
+};
+
+type ManageResults = Record<
+  string,
+  {
+    status?: string;
+    redirect_url?: string;
+    accounts?: Array<{ id?: string; status?: string; user_info?: { email?: string } }>;
+  }
+>;
+
+function parseConnections(inner: McpEnvelope): ComposioToolkitConnection[] {
+  const results = ((inner.data as { results?: ManageResults } | undefined)?.results || {}) as ManageResults;
+  return Object.entries(results).map(([toolkit, r]) => ({
+    toolkit,
+    status: String(r.status || "unknown"),
+    redirectUrl: r.redirect_url,
+    accounts: (r.accounts || [])
+      .filter((a) => a.id)
+      .map((a) => ({
+        id: String(a.id),
+        status: String(a.status || "unknown"),
+        email: a.user_info?.email,
+      })),
+  }));
+}
+
+/** Modo MCP: estado real de conexión (activa/pendiente) de cada app. */
+export async function listComposioMcpConnections(
+  apiKey: string,
+  toolkits: string[]
+): Promise<ComposioToolkitConnection[]> {
+  if (toolkits.length === 0) return [];
+  const inner = await callComposioMcpTool(apiKey, "COMPOSIO_MANAGE_CONNECTIONS", {
+    toolkits: toolkits.map((name) => ({ name, action: "list" })),
+  });
+  return parseConnections(inner);
+}
+
+/**
+ * Modo MCP Connect (clave ck_): pide a Composio el enlace de autorización
+ * (COMPOSIO_MANAGE_CONNECTIONS, acción "add").
+ */
+export async function createComposioMcpConnectLink(
+  apiKey: string,
+  toolkitSlug: string
+): Promise<string> {
+  const inner = await callComposioMcpTool(apiKey, "COMPOSIO_MANAGE_CONNECTIONS", {
+    toolkits: [{ name: toolkitSlug, action: "add" }],
+  });
+  const conn = parseConnections(inner).find((c) => c.toolkit === toolkitSlug) || parseConnections(inner)[0];
+  if (!conn?.redirectUrl) {
+    throw new Error(
+      conn?.status === "active"
+        ? `${toolkitSlug} ya está conectada.`
+        : `Composio no devolvió un enlace de autorización para ${toolkitSlug}. Verifica que el nombre de la app sea correcto.`
+    );
+  }
+  return conn.redirectUrl;
+}
+
+/** Modo MCP: elimina una cuenta conectada. */
+export async function removeComposioMcpConnection(
+  apiKey: string,
+  toolkit: string,
+  accountId: string
+): Promise<void> {
+  await callComposioMcpTool(apiKey, "COMPOSIO_MANAGE_CONNECTIONS", {
+    toolkits: [{ name: toolkit, action: "remove", account_id: accountId }],
+  });
+}
+
+export const RESPONSE_TOO_LARGE = "RESPONSE_TOO_LARGE";
+
+/** Ejecuta una herramienta de Composio (MCP o API v3 según el tipo de clave). */
+export async function executeComposioTool<T = unknown>(
+  apiKey: string,
+  toolSlug: string,
+  args: Record<string, unknown>
+): Promise<T> {
+  if (isComposioConsumerKey(apiKey)) {
+    const inner = await callComposioMcpTool(apiKey, "COMPOSIO_MULTI_EXECUTE_TOOL", {
+      sync_response_to_workbench: false,
+      tools: [{ tool_slug: toolSlug, arguments: args }],
+    });
+    const first = (inner.data as { results?: Array<{ response?: McpEnvelope & { data_preview?: unknown } }> } | undefined)
+      ?.results?.[0]?.response;
+    if (!first || first.successful === false) {
+      throw new Error(String(first?.error || "La herramienta no devolvió datos (¿app sin conectar?)."));
+    }
+    // Respuestas grandes: Composio las guarda en un archivo remoto y solo devuelve una vista previa
+    if (first.data === undefined && first.data_preview !== undefined) throw new Error(RESPONSE_TOO_LARGE);
+    return first.data as T;
+  }
+  const data = await composioFetch<McpEnvelope>(`/tools/execute/${encodeURIComponent(toolSlug)}`, apiKey, {
+    method: "POST",
+    body: JSON.stringify({ user_id: getDefaultComposioUserId(), arguments: args }),
+  });
+  if (data.successful === false) throw new Error(String(data.error || "Falló la herramienta."));
+  return data.data as T;
 }
 
 export async function createComposioLink(

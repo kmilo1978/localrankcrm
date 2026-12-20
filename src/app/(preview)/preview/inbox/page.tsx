@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
+  RefreshCw,
   Activity,
   AlarmClock,
   ArrowLeft,
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { loadTags, type CrmTag } from "@/lib/tags";
+import { syncGmailToInbox } from "@/lib/composio-client";
 import { callAI } from "@/lib/ai-client";
 import {
   appendAuditLog,
@@ -271,6 +273,7 @@ export default function InboxPreviewPage() {
   const [newReminder, setNewReminder] = useState({ text: "", date: "" });
   const [newAttr, setNewAttr] = useState({ key: "", value: "" });
   const [toast, setToast] = useState("");
+  const [syncingGmail, setSyncingGmail] = useState(false);
 
   // CSAT manual feedback simulation on resolved chat
   const [csatDraftRating, setCsatDraftRating] = useState(5);
@@ -343,6 +346,20 @@ export default function InboxPreviewPage() {
   function notify(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(""), 2600);
+  }
+
+  async function syncGmail() {
+    setSyncingGmail(true);
+    try {
+      const r = await syncGmailToInbox();
+      if (r.ok) notify(r.added > 0 ? `📧 ${r.added} correo(s) nuevo(s) desde Gmail` : "📧 Gmail al día, sin correos nuevos");
+      else if (r.needsKey) notify("⚠️ Guarda tu API key de Composio en Ajustes → Integraciones");
+      else notify(`⚠️ Gmail: ${r.error || "no se pudo sincronizar"}`);
+    } catch {
+      notify("⚠️ Error de red al sincronizar Gmail");
+    } finally {
+      setSyncingGmail(false);
+    }
   }
 
   function saveConvos(u: SupportConversation[]) {
@@ -760,6 +777,15 @@ export default function InboxPreviewPage() {
               >
                 <Activity className="h-4 w-4" />
               </Link>
+              <button
+                onClick={() => void syncGmail()}
+                disabled={syncingGmail}
+                className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                title="Sincronizar Gmail (Composio)"
+                aria-label="Sincronizar Gmail"
+              >
+                <RefreshCw className={`h-4 w-4 ${syncingGmail ? "animate-spin" : ""}`} />
+              </button>
               <button
                 onClick={() => setShowReminders(!showReminders)}
                 className={`relative rounded p-1.5 ${showReminders ? "bg-amber-100 text-amber-800" : "hover:bg-muted text-muted-foreground"}`}

@@ -11,6 +11,7 @@ import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { BiometricLockGate } from "@/components/biometric-lock";
 import { MeetingReminderPopup } from "@/components/meeting-reminder-popup";
 import { ReminderPopup } from "@/components/reminder-popup";
+import { ComposioSync } from "@/components/composio-sync";
 import { DeadlineAlertPopup } from "@/components/deadline-alert-popup";
 
 export default function PreviewLayout({
@@ -30,6 +31,7 @@ export default function PreviewLayout({
       <BiometricLockGate />
       <MeetingReminderPopup />
       <ReminderPopup />
+      <ComposioSync />
       <DeadlineAlertPopup />
     </div>
   );

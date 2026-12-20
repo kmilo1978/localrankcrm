@@ -10,6 +10,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { loadFromStorage, saveToStorage } from "@/lib/local-storage";
+import {
+  composioHeaders,
+  getSavedComposioKey,
+  loadSyncMeta,
+  runComposioSync,
+  saveComposioKey,
+} from "@/lib/composio-client";
 
 const COMPOSIO_CATALOG: CatalogApp[] = [
   { slug: "gmail", name: "Gmail", category: "Correo" },
@@ -31,7 +38,7 @@ const CUSTOM_APPS_KEY = "composio_custom_apps";
 
 type CatalogApp = { slug: string; name: string; category: string; custom?: boolean };
 
-type ConnectedAccount = { id: string; toolkit: string; status: string };
+type ConnectedAccount = { id: string; toolkit: string; status: string; email?: string };
 type AuthConfig = { id: string; name: string; toolkit: string };
 type McpTool = { name: string; description: string };
 
@@ -59,6 +66,8 @@ export function ComposioIntegrationCard() {
   const [notice, setNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [workingId, setWorkingId] = useState<string | null>(null);
+  const [savedKey, setSavedKey] = useState("");
+  const [syncInfo, setSyncInfo] = useState<ReturnType<typeof loadSyncMeta>>({});
   const [selectedApps, setSelectedApps] = useState<string[]>([]);
   const [customApps, setCustomApps] = useState<CatalogApp[]>([]);
   const [customAppInput, setCustomAppInput] = useState("");
@@ -66,7 +75,12 @@ export function ComposioIntegrationCard() {
   useEffect(() => {
     setSelectedApps(loadFromStorage<string[]>(SELECTED_APPS_KEY, ["gmail", "googlecalendar", "googlesheets"]));
     setCustomApps(loadFromStorage<CatalogApp[]>(CUSTOM_APPS_KEY, []));
+    setSavedKey(getSavedComposioKey());
     void loadStatus();
+    // Al volver de la pestaña de autorización de Google/Composio, refrescar el estado solo
+    const onFocus = () => void loadStatus(true);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, []);
 
   function addCustomApp() {
@@ -106,18 +120,32 @@ export function ComposioIntegrationCard() {
     });
   }
 
-  async function loadStatus() {
-    setLoading(true);
-    setErrorMsg("");
+  async function loadStatus(silent = false) {
+    if (!silent) setLoading(true);
+    if (!silent) setErrorMsg("");
     try {
-      const res = await fetch("/api/composio/status", { cache: "no-store" });
+      const slugs = [
+        ...new Set([
+          ...loadFromStorage<string[]>(SELECTED_APPS_KEY, ["gmail", "googlecalendar", "googlesheets"]),
+          ...loadFromStorage<CatalogApp[]>(CUSTOM_APPS_KEY, []).map((a) => a.slug),
+        ]),
+      ];
+      const res = await fetch(`/api/composio/status?toolkits=${encodeURIComponent(slugs.join(","))}`, {
+        cache: "no-store",
+        headers: composioHeaders(),
+      });
       const data = (await res.json()) as ComposioStatus;
       setStatus(data);
       if (!data.ok && data.error) setErrorMsg(data.error);
+      else if (data.ok && getSavedComposioKey() && (data.accounts || []).some((a) => a.status === "ACTIVE")) {
+        // Ya hay Gmail/Calendar conectados: traer correos y reuniones a la app
+        void runComposioSync().then(() => setSyncInfo(loadSyncMeta()));
+      }
+      setSyncInfo(loadSyncMeta());
     } catch {
-      setErrorMsg("No se pudo consultar el estado de Composio en el servidor.");
+      if (!silent) setErrorMsg("No se pudo consultar el estado de Composio en el servidor.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
@@ -135,11 +163,12 @@ export function ComposioIntegrationCard() {
       const data = (await res.json()) as ComposioStatus;
       setStatus(data);
       if (data.ok && data.connected) {
-        setNotice(
-          data.mode === "mcp"
-            ? "Clave MCP (ck_...) validada en vivo contra https://connect.composio.dev/mcp. Para dejarla fija, agrégala como COMPOSIO_API_KEY en Vercel o en tu archivo .env."
-            : "Clave API v3 válida verificada contra Composio. Para dejarla fija, agrégala como COMPOSIO_API_KEY en Vercel o en tu archivo .env."
-        );
+        const key = apiKeyInput.trim();
+        saveComposioKey(key);
+        setSavedKey(key);
+        setApiKeyInput("");
+        setNotice("Clave validada y guardada en tu cuenta. Ya no tendrás que volver a pegarla; Gmail y Calendar se sincronizan solos.");
+        void loadStatus(true).then(() => runComposioSync({ force: true })).then(() => setSyncInfo(loadSyncMeta()));
       } else {
         setErrorMsg(data.error || "No se pudo validar la clave en Composio.");
       }
@@ -160,11 +189,10 @@ export function ComposioIntegrationCard() {
     try {
       const res = await fetch("/api/composio/connect", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...composioHeaders() },
         body: JSON.stringify({
           ...(target.authConfigId ? { authConfigId: target.authConfigId } : {}),
           ...(target.toolkit ? { toolkit: target.toolkit } : {}),
-          ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
         }),
       });
       const data = (await res.json()) as { ok: boolean; redirectUrl?: string; error?: string };
@@ -188,17 +216,14 @@ export function ComposioIntegrationCard() {
     }
   }
 
-  async function disconnectAccount(accountId: string) {
+  async function disconnectAccount(accountId: string, toolkit: string) {
     setWorkingId(accountId);
     setErrorMsg("");
     try {
       const res = await fetch("/api/composio/connect", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accountId,
-          ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
-        }),
+        headers: { "Content-Type": "application/json", ...composioHeaders() },
+        body: JSON.stringify({ accountId, toolkit }),
       });
       const data = (await res.json()) as { ok: boolean; error?: string };
       if (!data.ok) {
@@ -272,9 +297,9 @@ export function ComposioIntegrationCard() {
             </p>
           </div>
           <div className="rounded border bg-muted/30 p-3">
-            <p className="text-muted-foreground">COMPOSIO_API_KEY (.env)</p>
-            <p className={`mt-1 font-semibold ${status?.envConfigured ? "text-emerald-700" : "text-amber-700"}`}>
-              {status?.envConfigured ? "Configurado en .env" : "Pendiente en .env"}
+            <p className="text-muted-foreground">API key de Composio</p>
+            <p className={`mt-1 font-semibold ${savedKey || status?.envConfigured ? "text-emerald-700" : "text-amber-700"}`}>
+              {savedKey ? `Guardada (…${savedKey.slice(-4)})` : status?.envConfigured ? "En el servidor (.env)" : "Pendiente"}
             </p>
           </div>
           <div className="rounded border bg-muted/30 p-3">
@@ -313,6 +338,21 @@ export function ComposioIntegrationCard() {
           </p>
         </div>
 
+        {(syncInfo.gmailAt || syncInfo.calendarAt || syncInfo.gmailError || syncInfo.calendarError) && (
+          <div className="rounded border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+            <p>
+              📧 Gmail → Bandeja:{" "}
+              {syncInfo.gmailAt ? `sincronizado ${new Date(syncInfo.gmailAt).toLocaleString("es")}` : "sin sincronizar"}
+              {syncInfo.gmailError ? ` · error: ${syncInfo.gmailError}` : ""}
+            </p>
+            <p>
+              📅 Calendar → Calendario y avisos:{" "}
+              {syncInfo.calendarAt ? `sincronizado ${new Date(syncInfo.calendarAt).toLocaleString("es")}` : "sin sincronizar"}
+              {syncInfo.calendarError ? ` · error: ${syncInfo.calendarError}` : ""}
+            </p>
+          </div>
+        )}
+
         {notice && (
           <div className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
             {notice}
@@ -350,7 +390,7 @@ export function ComposioIntegrationCard() {
               const isConnected =
                 accounts.some(
                   (a) => a.toolkit.toLowerCase() === app.slug && a.status.toUpperCase() === "ACTIVE"
-                ) || mcpTools.some((t) => t.name.toLowerCase().startsWith(`${app.slug}_`));
+                );
               const matchingCfg = authConfigs.find((c) => c.toolkit.toLowerCase() === app.slug);
               const canConnect = status?.connected && status.mode !== "none";
               return (
@@ -475,10 +515,13 @@ export function ComposioIntegrationCard() {
                 <div key={acc.id} className="flex items-center justify-between gap-2 rounded border bg-background p-3 text-xs">
                   <div>
                     <p className="font-semibold capitalize">{acc.toolkit}</p>
-                    <p className="text-[11px] text-muted-foreground">Estado: {acc.status}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {acc.status === "ACTIVE" ? "Activa" : `Estado: ${acc.status}`}
+                      {acc.email ? ` · ${acc.email}` : ""}
+                    </p>
                   </div>
                   <button
-                    onClick={() => void disconnectAccount(acc.id)}
+                    onClick={() => void disconnectAccount(acc.id, acc.toolkit)}
                     disabled={workingId === acc.id}
                     className="rounded border border-red-200 p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
                     title="Desconectar cuenta"

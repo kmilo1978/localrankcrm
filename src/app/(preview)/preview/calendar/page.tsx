@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { Bell, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, DollarSign, Plus, Trash2, X } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
+import { GOOGLE_EVENTS_KEY, loadGoogleEvents, syncCalendar } from "@/lib/composio-client";
+import type { GoogleEvent } from "@/lib/composio-google";
 
 type CalendarGroup = { id: string; name: string; color: string };
 
@@ -19,6 +21,32 @@ type Appointment = {
   notes: string;
   done: boolean;
 };
+
+const GOOGLE_CAL_ID = "cal_google";
+const GOOGLE_CAL: CalendarGroup = { id: GOOGLE_CAL_ID, name: "Google Calendar", color: "#4285f4" };
+
+function pad2(n: number) { return String(n).padStart(2, "0"); }
+
+/** Reuniones de Google (vía Composio) como citas de solo lectura; no se guardan en calendar_appointments. */
+function googleToAppointments(events: GoogleEvent[]): Appointment[] {
+  return events.map((e) => {
+    const start = new Date(e.allDay ? `${e.start}T00:00:00` : e.start);
+    const end = new Date(e.allDay ? `${e.end}T00:00:00` : e.end);
+    const mins = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000));
+    return {
+      id: `gcal_${e.id}`,
+      title: e.title,
+      date: `${start.getFullYear()}-${pad2(start.getMonth() + 1)}-${pad2(start.getDate())}`,
+      time: e.allDay ? "" : `${pad2(start.getHours())}:${pad2(start.getMinutes())}`,
+      duration: e.allDay ? "Todo el día" : `${mins} min`,
+      calendarId: GOOGLE_CAL_ID,
+      contact: e.attendees.join(", "),
+      type: "appointment" as const,
+      notes: [e.meetLink && `Enlace: ${e.meetLink}`, e.location && `Lugar: ${e.location}`].filter(Boolean).join(" · "),
+      done: false,
+    };
+  });
+}
 
 const COLORS = ["#e91e8c", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#6366f1", "#ec4899", "#14b8a6"];
 
@@ -66,13 +94,27 @@ export default function CalendarPage() {
 
   useEffect(() => {
     const cals = loadFromStorage("calendars", SEED_CALENDARS);
-    setCalendars(cals);
-    setAppointments(loadFromStorage("calendar_appointments", SEED_APPOINTMENTS));
-    setVisibleCalendars(new Set(cals.map((c) => c.id)));
+    const gEvents = loadGoogleEvents();
+    const allCals = gEvents.length > 0 && !cals.some((c) => c.id === GOOGLE_CAL_ID) ? [...cals, GOOGLE_CAL] : cals;
+    setCalendars(allCals);
+    setAppointments([...loadFromStorage("calendar_appointments", SEED_APPOINTMENTS), ...googleToAppointments(gEvents)]);
+    setVisibleCalendars(new Set(allCals.map((c) => c.id)));
+
+    // Cuando la sincronización con Google trae reuniones nuevas, refrescarlas sin recargar
+    const onStorage = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (key !== GOOGLE_EVENTS_KEY) return;
+      const fresh = loadGoogleEvents();
+      setAppointments((prev) => [...prev.filter((a) => !a.id.startsWith("gcal_")), ...googleToAppointments(fresh)]);
+      setCalendars((prev) => (fresh.length > 0 && !prev.some((c) => c.id === GOOGLE_CAL_ID) ? [...prev, GOOGLE_CAL] : prev));
+      setVisibleCalendars((prev) => new Set([...prev, GOOGLE_CAL_ID]));
+    };
+    window.addEventListener("localrank-storage", onStorage);
+    return () => window.removeEventListener("localrank-storage", onStorage);
   }, []);
 
-  function saveCals(u: CalendarGroup[]) { setCalendars(u); saveToStorage("calendars", u); }
-  function saveAppts(u: Appointment[]) { setAppointments(u); saveToStorage("calendar_appointments", u); }
+  function saveCals(u: CalendarGroup[]) { setCalendars(u); saveToStorage("calendars", u.filter((c) => c.id !== GOOGLE_CAL_ID)); }
+  function saveAppts(u: Appointment[]) { setAppointments(u); saveToStorage("calendar_appointments", u.filter((a) => !a.id.startsWith("gcal_"))); }
 
   function addCalendar() {
     if (!calForm.name.trim()) return;
@@ -452,27 +494,26 @@ export default function CalendarPage() {
                 { name: "Outlook", icon: "📧", color: "#0078d4", desc: "Conecta Microsoft 365 Calendar vía Composio", app: "outlook" },
                 { name: "Apple Calendar", icon: "🍎", color: "#ff3b30", desc: "Integra iCloud Calendar (requiere CalDAV)", app: "apple" },
               ].map(service => {
-                const exists = calendars.find(c => c.name === service.name);
+                const exists = calendars.find(c => c.id === GOOGLE_CAL_ID && service.app === "googlecalendar");
                 return (
-                  <button key={service.name} onClick={() => {
-                    // Check if Composio is connected
-                    const integrations = loadFromStorage<Array<{platform:string;apiKey:string;connected:boolean}>>("crm_integrations", []);
-                    const composio = integrations.find(i => i.platform === "composio");
-                    if (!composio?.connected || !composio?.apiKey) {
-                      setSyncToast("⚠️ Configura Composio en Ajustes → Integraciones primero");
+                  <button key={service.name} onClick={async () => {
+                    if (service.app !== "googlecalendar") {
+                      setSyncToast(`ℹ️ ${service.name} aún no está disponible. Por ahora se sincroniza Google Calendar.`);
                       setTimeout(() => setSyncToast(""), 4000);
                       setShowSync(false);
                       return;
                     }
-                    // Create calendar and simulate Composio connection
-                    if (!exists) {
-                      const cal: CalendarGroup = { id: generateId(), name: service.name, color: service.color };
-                      saveCals([...calendars, cal]);
-                      setVisibleCalendars(new Set([...visibleCalendars, cal.id]));
-                    }
-                    setSyncToast(`✅ "${service.name}" sincronizado via Composio (${service.app})`);
-                    setTimeout(() => setSyncToast(""), 3000);
                     setShowSync(false);
+                    setSyncToast("⏳ Sincronizando Google Calendar…");
+                    const r = await syncCalendar();
+                    if (r.ok) {
+                      setSyncToast(`✅ Google Calendar sincronizado: ${r.count} evento(s) en los próximos 14 días. Recibirás aviso antes de cada reunión.`);
+                    } else if (r.needsKey) {
+                      setSyncToast("⚠️ Guarda tu API key de Composio en Ajustes → Integraciones primero");
+                    } else {
+                      setSyncToast(`⚠️ No se pudo sincronizar: ${r.error || "error desconocido"}. ¿Está conectado Google Calendar en Integraciones?`);
+                    }
+                    setTimeout(() => setSyncToast(""), 6000);
                   }} className={`w-full flex items-center gap-3 rounded-lg border p-3 text-left hover:shadow-sm transition-shadow ${exists ? "border-green-200 bg-green-50/50" : "hover:bg-gray-50"}`}>
                     <span className="text-2xl">{service.icon}</span>
                     <div className="flex-1">
