@@ -1,0 +1,221 @@
+/**
+ * Lectura de Gmail y Google Calendar a través de Composio.
+ * Los parsers son puros (se prueban con datos de ejemplo); los fetchers llaman a Composio.
+ */
+import { executeComposioTool, RESPONSE_TOO_LARGE } from "@/lib/composio";
+
+export type GmailMessage = {
+  id: string;
+  threadId: string;
+  fromName: string;
+  fromEmail: string;
+  to: string;
+  subject: string;
+  text: string;
+  /** ISO 8601 */
+  date: string;
+  unread: boolean;
+  labels: string[];
+};
+
+export type GoogleEvent = {
+  id: string;
+  title: string;
+  /** ISO con hora, o "YYYY-MM-DD" si es de todo el día. */
+  start: string;
+  end: string;
+  allDay: boolean;
+  meetLink: string;
+  location: string;
+  htmlLink: string;
+  attendees: string[];
+  calendar: string;
+  description: string;
+};
+
+/** Separa 'Nombre <correo@x.com>' en nombre y correo. */
+export function parseSender(raw: string): { name: string; email: string } {
+  const s = (raw || "").trim();
+  const m = s.match(/^(.*?)<([^>]+)>\s*$/);
+  if (m) {
+    const name = (m[1] ?? "").trim().replace(/^"+|"+$/g, "").trim();
+    const email = (m[2] ?? "").trim();
+    return { name: name || email, email };
+  }
+  return { name: s, email: s.includes("@") ? s : "" };
+}
+
+type RawGmail = {
+  messageId?: string;
+  threadId?: string;
+  sender?: string;
+  to?: string;
+  subject?: string;
+  messageText?: string;
+  messageTimestamp?: string;
+  labelIds?: string[];
+  preview?: { body?: string; subject?: string };
+};
+
+export function parseGmailMessages(data: unknown): GmailMessage[] {
+  const messages = ((data as { messages?: RawGmail[] } | undefined)?.messages || []) as RawGmail[];
+  return messages
+    .filter((m) => m.messageId)
+    .map((m) => {
+      const { name, email } = parseSender(m.sender || "");
+      const ts = m.messageTimestamp ? new Date(m.messageTimestamp) : new Date();
+      return {
+        id: String(m.messageId),
+        threadId: String(m.threadId || m.messageId),
+        fromName: name,
+        fromEmail: email,
+        to: m.to || "",
+        subject: m.subject || m.preview?.subject || "(sin asunto)",
+        text: (m.messageText || m.preview?.body || "").slice(0, 6000),
+        date: Number.isNaN(ts.getTime()) ? new Date().toISOString() : ts.toISOString(),
+        unread: (m.labelIds || []).includes("UNREAD"),
+        labels: m.labelIds || [],
+      };
+    });
+}
+
+type RawEventWrapper = { event?: RawEvent; source_calendar_summary?: string };
+type RawEvent = {
+  id?: string;
+  status?: string;
+  summary?: string;
+  description?: string;
+  location?: string;
+  htmlLink?: string;
+  hangoutLink?: string;
+  start?: { dateTime?: string; date?: string };
+  end?: { dateTime?: string; date?: string };
+  attendees?: Array<{ email?: string; displayName?: string; self?: boolean }>;
+  conferenceData?: { entryPoints?: Array<{ entryPointType?: string; uri?: string }> };
+};
+
+export function parseCalendarEvents(data: unknown): GoogleEvent[] {
+  const wrappers = ((data as { events?: RawEventWrapper[] } | undefined)?.events || []) as RawEventWrapper[];
+  const seen = new Set<string>();
+  const out: GoogleEvent[] = [];
+  for (const w of wrappers) {
+    const e = w.event;
+    if (!e?.id || e.status === "cancelled" || seen.has(e.id)) continue;
+    const start = e.start?.dateTime || e.start?.date;
+    if (!start) continue;
+    seen.add(e.id);
+    const video = e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri;
+    out.push({
+      id: e.id,
+      title: e.summary || "(sin título)",
+      start,
+      end: e.end?.dateTime || e.end?.date || start,
+      allDay: !e.start?.dateTime,
+      meetLink: e.hangoutLink || video || "",
+      location: e.location || "",
+      htmlLink: e.htmlLink || "",
+      attendees: (e.attendees || [])
+        .filter((a) => !a.self)
+        .map((a) => a.displayName || a.email || "")
+        .filter(Boolean)
+        .slice(0, 8),
+      calendar: w.source_calendar_summary || "",
+      description: (e.description || "").slice(0, 600),
+    });
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** RFC3339 con offset explícito (Composio lo exige). */
+function rfc3339(d: Date): string {
+  return d.toISOString().replace(/\.\d{3}Z$/, "+00:00");
+}
+
+type SummaryRow = {
+  event_id?: string;
+  title?: string;
+  start?: string;
+  end?: string;
+  is_all_day?: boolean;
+  calendar?: string;
+  display_url?: string;
+};
+
+/** Plan B (respuesta resumida): eventos sin enlace de Meet ni asistentes. */
+export function parseCalendarSummary(data: unknown): GoogleEvent[] {
+  const rows = ((data as { summary_view?: SummaryRow[] } | undefined)?.summary_view || []) as SummaryRow[];
+  const seen = new Set<string>();
+  const out: GoogleEvent[] = [];
+  for (const r of rows) {
+    if (!r.event_id || !r.start || seen.has(r.event_id)) continue;
+    seen.add(r.event_id);
+    out.push({
+      id: r.event_id,
+      title: r.title || "(sin título)",
+      start: r.start,
+      end: r.end || r.start,
+      allDay: Boolean(r.is_all_day),
+      meetLink: "",
+      location: "",
+      htmlLink: r.display_url || "",
+      attendees: [],
+      calendar: r.calendar || "",
+      description: "",
+    });
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/**
+ * Composio guarda respuestas grandes en un archivo remoto en vez de devolverlas.
+ * Por eso se piden pocos correos por vez y, si aun así es demasiado, se reintenta con menos.
+ */
+export async function fetchGmailInbox(apiKey: string, max = 20): Promise<GmailMessage[]> {
+  const target = Math.min(Math.max(max, 1), 30);
+  const deadline = Date.now() + 40_000;
+  const all: GmailMessage[] = [];
+  let size = 10;
+  let pageToken: string | undefined;
+  let attempts = 0;
+  while (all.length < target && Date.now() < deadline && attempts++ < 12) {
+    try {
+      const data = await executeComposioTool<{ nextPageToken?: string }>(apiKey, "GMAIL_FETCH_EMAILS", {
+        max_results: Math.min(size, target - all.length),
+        verbose: true,
+        include_payload: false,
+        label_ids: ["INBOX"],
+        ...(pageToken ? { page_token: pageToken } : {}),
+      });
+      all.push(...parseGmailMessages(data));
+      pageToken = data?.nextPageToken || undefined;
+      if (!pageToken) break;
+    } catch (err) {
+      if (!(err instanceof Error) || err.message !== RESPONSE_TOO_LARGE || size <= 1) throw err;
+      size = size > 5 ? 5 : size > 3 ? 3 : 1;
+    }
+  }
+  return all;
+}
+
+export async function fetchCalendarEvents(apiKey: string, from: Date, to: Date): Promise<GoogleEvent[]> {
+  const base = {
+    time_min: rfc3339(from),
+    time_max: rfc3339(to),
+    single_events: true,
+    max_results_per_calendar: 100,
+  };
+  try {
+    const data = await executeComposioTool(apiKey, "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS", {
+      ...base,
+      response_detail: "full",
+    });
+    return parseCalendarEvents(data);
+  } catch (err) {
+    if (!(err instanceof Error) || err.message !== RESPONSE_TOO_LARGE) throw err;
+  }
+  const data = await executeComposioTool(apiKey, "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS", {
+    ...base,
+    response_detail: "minimal",
+  });
+  return parseCalendarSummary(data);
+}

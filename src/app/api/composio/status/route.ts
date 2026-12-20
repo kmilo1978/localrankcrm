@@ -6,6 +6,7 @@ import {
   isComposioConsumerKey,
   isComposioEnvConfigured,
   listComposioAuthConfigs,
+  listComposioMcpConnections,
   listComposioConnectedAccounts,
   listComposioMcpTools,
   sanitizeComposioError,
@@ -14,7 +15,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-async function inspectComposio(apiKeyOverride?: string) {
+async function inspectComposio(apiKeyOverride?: string, toolkits: string[] = []) {
   const apiKey = getComposioApiKey(apiKeyOverride);
   const userId = getDefaultComposioUserId();
 
@@ -34,10 +35,20 @@ async function inspectComposio(apiKeyOverride?: string) {
 
   // Clave consumer/connect (prefijo ck_) → validar contra servidor MCP oficial y listar herramientas reales
   if (isComposioConsumerKey(apiKey)) {
-    const [mcp, mcpTools] = await Promise.all([
+    const slugs = [...new Set(["gmail", "googlecalendar", ...toolkits])].slice(0, 30);
+    const [mcp, mcpTools, connections] = await Promise.all([
       verifyComposioMcpKey(apiKey),
       listComposioMcpTools(apiKey),
+      listComposioMcpConnections(apiKey, slugs).catch(() => []),
     ]);
+    const mcpAccounts = connections.flatMap((c) =>
+      c.accounts.map((a) => ({
+        id: a.id,
+        toolkit: c.toolkit,
+        status: a.status.toUpperCase(),
+        email: a.email,
+      }))
+    );
     return {
       ok: true,
       sdkInstalled: true,
@@ -48,9 +59,9 @@ async function inspectComposio(apiKeyOverride?: string) {
       serverName: mcp.serverName,
       mcpTools,
       userId,
-      accounts: [] as { id: string; toolkit: string; status: string }[],
+      accounts: mcpAccounts,
       authConfigs: [] as { id: string; name: string; toolkit: string }[],
-      message: `Conectado al MCP oficial de Composio (${mcpTools.length} herramienta(s) disponible(s)).`,
+      message: `Conectado a Composio (${mcpAccounts.filter((a) => a.status === "ACTIVE").length} cuenta(s) activa(s)).`,
     };
   }
 
@@ -73,9 +84,19 @@ async function inspectComposio(apiKeyOverride?: string) {
   };
 }
 
-export async function GET() {
+function parseToolkits(raw: string | null | undefined): string[] {
+  return (raw || "")
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => /^[a-z0-9_-]{2,60}$/.test(t));
+}
+
+export async function GET(req: NextRequest) {
   try {
-    const result = await inspectComposio();
+    const result = await inspectComposio(
+      req.headers.get("x-composio-key") || undefined,
+      parseToolkits(req.nextUrl.searchParams.get("toolkits"))
+    );
     return NextResponse.json(result);
   } catch (err) {
     return NextResponse.json(
@@ -93,6 +114,7 @@ export async function GET() {
 
 const validateSchema = z.object({
   apiKey: z.string().trim().min(6).max(256),
+  toolkits: z.array(z.string()).max(40).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -106,7 +128,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await inspectComposio(parsed.data.apiKey);
+    const result = await inspectComposio(parsed.data.apiKey, parseToolkits((parsed.data.toolkits || []).join(",")));
     return NextResponse.json(result);
   } catch (err) {
     return NextResponse.json(

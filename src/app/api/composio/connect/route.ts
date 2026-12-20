@@ -4,6 +4,7 @@ import {
   createComposioLink,
   createComposioMcpConnectLink,
   deleteComposioConnectedAccount,
+  removeComposioMcpConnection,
   findOrCreateComposioAuthConfig,
   getComposioApiKey,
   getDefaultComposioUserId,
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const apiKey = getComposioApiKey(parsed.data.apiKey);
+  const apiKey = getComposioApiKey(parsed.data.apiKey || req.headers.get("x-composio-key") || undefined);
   if (!apiKey) {
     return NextResponse.json(
       { ok: false, error: "COMPOSIO_API_KEY no configurado en .env." },
@@ -102,6 +103,7 @@ export async function POST(req: NextRequest) {
 
 const deleteSchema = z.object({
   accountId: z.string().trim().min(1).max(160),
+  toolkit: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{2,60}$/).optional(),
   apiKey: z.string().trim().min(6).max(256).optional(),
 });
 
@@ -115,7 +117,7 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-  const apiKey = getComposioApiKey(parsed.data.apiKey);
+  const apiKey = getComposioApiKey(parsed.data.apiKey || req.headers.get("x-composio-key") || undefined);
   if (!apiKey) {
     return NextResponse.json(
       { ok: false, error: "COMPOSIO_API_KEY no configurado en .env." },
@@ -124,7 +126,14 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    await deleteComposioConnectedAccount(apiKey, parsed.data.accountId);
+    if (isComposioConsumerKey(apiKey)) {
+      if (!parsed.data.toolkit) {
+        return NextResponse.json({ ok: false, error: "Falta la app (toolkit) de la cuenta." }, { status: 400 });
+      }
+      await removeComposioMcpConnection(apiKey, parsed.data.toolkit, parsed.data.accountId);
+    } else {
+      await deleteComposioConnectedAccount(apiKey, parsed.data.accountId);
+    }
     return NextResponse.json({ ok: true, deleted: parsed.data.accountId });
   } catch (err) {
     return NextResponse.json(
