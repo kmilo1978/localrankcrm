@@ -13,6 +13,13 @@ export type CustomBioLink = {
   highlighted?: boolean;
 };
 
+export type CardServiceItem = {
+  id: string;
+  title: string;
+  description?: string;
+  url?: string;
+};
+
 export type SocialLinks = {
   instagram?: string;
   linkedin?: string;
@@ -51,6 +58,7 @@ export type DigitalCard = {
   location?: string;
   bookingUrl?: string;
   services: string[];
+  serviceItems?: CardServiceItem[];
   tags?: string[];
   socialLinks: SocialLinks;
   consentText: string;

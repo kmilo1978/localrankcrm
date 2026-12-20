@@ -434,7 +434,47 @@ export default function PublicDigitalCardPage() {
             )}
           </div>
 
-          {/* Services */}
+          {/* Detailed services (title + description + optional link) */}
+          {card.serviceItems && card.serviceItems.filter((s) => s.title.trim()).length > 0 && (
+            <div className="space-y-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Servicios
+              </h2>
+              <div className="space-y-2">
+                {card.serviceItems
+                  .filter((s) => s.title.trim())
+                  .map((srv) => {
+                    const inner = (
+                      <>
+                        <p className="text-sm font-semibold text-slate-900">{srv.title}</p>
+                        {srv.description && (
+                          <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                            {srv.description}
+                          </p>
+                        )}
+                      </>
+                    );
+                    return srv.url?.trim() ? (
+                      <a
+                        key={srv.id}
+                        href={srv.url.startsWith("http") ? srv.url : `https://${srv.url}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 transition-colors hover:bg-slate-100"
+                      >
+                        {inner}
+                      </a>
+                    ) : (
+                      <div key={srv.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                        {inner}
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Services chips */}
           {card.services && card.services.filter(Boolean).length > 0 && (
             <div>
               <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">

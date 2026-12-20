@@ -38,6 +38,7 @@ export async function GET(
       location: card.location,
       bookingUrl: card.bookingUrl,
       services: card.services,
+      serviceItems: card.serviceItems,
       socialLinks: card.socialLinks,
       consentText: card.consentText,
       buttonStyle: card.buttonStyle,

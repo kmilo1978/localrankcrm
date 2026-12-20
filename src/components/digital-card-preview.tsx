@@ -316,6 +316,25 @@ export function DigitalCardPreviewModal({
                 </div>
               )}
 
+              {/* Detailed services */}
+              {card.serviceItems && card.serviceItems.filter((s) => s.title.trim()).length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-center text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Servicios
+                  </p>
+                  {card.serviceItems
+                    .filter((s) => s.title.trim())
+                    .map((srv) => (
+                      <div key={srv.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-left">
+                        <p className="text-xs font-semibold text-slate-900">{srv.title}</p>
+                        {srv.description && (
+                          <p className="mt-0.5 text-[11px] leading-snug text-slate-600">{srv.description}</p>
+                        )}
+                      </div>
+                    ))}
+                </div>
+              )}
+
               {/* Services */}
               {card.services && card.services.filter(Boolean).length > 0 && (
                 <div className="flex flex-wrap justify-center gap-1">

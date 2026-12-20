@@ -1503,6 +1503,92 @@ export default function NetworkingPage() {
                     )}
                   </div>
 
+                  {/* Detailed services (title + short description + optional link) */}
+                  <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold">Servicios con título y descripción</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Ideal para explicar brevemente qué ofreces (como en tus tarjetas profesionales).
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchCard(selectedCard.id, {
+                            serviceItems: [
+                              ...(selectedCard.serviceItems || []),
+                              { id: generateId(), title: "", description: "", url: "" },
+                            ],
+                          })
+                        }
+                        className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover shrink-0"
+                      >
+                        + Servicio
+                      </button>
+                    </div>
+
+                    {(selectedCard.serviceItems || []).length === 0 ? (
+                      <p className="text-[11px] text-muted-foreground">Aún no has agregado servicios detallados.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {(selectedCard.serviceItems || []).map((srv) => (
+                          <div key={srv.id} className="space-y-2 rounded-lg border bg-background p-3">
+                            <div className="flex items-center gap-2">
+                              <input
+                                value={srv.title}
+                                onChange={(e) =>
+                                  patchCard(selectedCard.id, {
+                                    serviceItems: (selectedCard.serviceItems || []).map((x) =>
+                                      x.id === srv.id ? { ...x, title: e.target.value } : x
+                                    ),
+                                  })
+                                }
+                                placeholder="Título del servicio *"
+                                className="flex-1 rounded border px-2.5 py-1.5 text-xs font-medium"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchCard(selectedCard.id, {
+                                    serviceItems: (selectedCard.serviceItems || []).filter((x) => x.id !== srv.id),
+                                  })
+                                }
+                                className="text-xs text-red-600 hover:underline shrink-0"
+                              >
+                                Quitar
+                              </button>
+                            </div>
+                            <input
+                              value={srv.description || ""}
+                              onChange={(e) =>
+                                patchCard(selectedCard.id, {
+                                  serviceItems: (selectedCard.serviceItems || []).map((x) =>
+                                    x.id === srv.id ? { ...x, description: e.target.value } : x
+                                  ),
+                                })
+                              }
+                              placeholder="Pequeña descripción (ej: Implementación completa en 7 días)"
+                              className="w-full rounded border px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              value={srv.url || ""}
+                              onChange={(e) =>
+                                patchCard(selectedCard.id, {
+                                  serviceItems: (selectedCard.serviceItems || []).map((x) =>
+                                    x.id === srv.id ? { ...x, url: e.target.value } : x
+                                  ),
+                                })
+                              }
+                              placeholder="Enlace opcional (https://... o WhatsApp)"
+                              className="w-full rounded border px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex flex-col items-center justify-between gap-4 rounded-xl border bg-muted/40 p-4 sm:flex-row">
                     <div className="space-y-1 text-center sm:text-left">
                       <p className="text-xs font-semibold">Código QR de esta tarjeta</p>
