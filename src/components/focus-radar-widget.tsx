@@ -78,25 +78,28 @@ export function FocusRadarWidget() {
   };
 
   return (
-    <section className="rounded-2xl border border-orange-100 bg-gradient-to-br from-orange-50/50 via-white to-sky-50/40 p-4 shadow-2xs">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-100 text-orange-700">
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-orange-100 bg-gradient-to-br from-orange-50/50 via-white to-sky-50/40 p-4 shadow-2xs">
+      <div className="mb-3 flex items-start justify-between gap-2 md:items-center">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-orange-700">
             <Flame className="h-4 w-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-800">Radar de Foco</h2>
             <p className="text-[11px] text-slate-500">
-              {pinned.length} desarrollo(s) activos en tu inicio · Termina antes de abrir otro frente
+              {pinned.length} activo(s)
+              <span className="hidden sm:inline"> en tu inicio</span> · Termina antes de abrir otro frente
             </p>
           </div>
         </div>
         <Link
           href="/developments"
-          className="inline-flex items-center gap-1 rounded-lg border border-orange-200/70 bg-white px-2.5 py-1.5 text-xs font-medium text-orange-700 hover:bg-orange-50"
+          aria-label="Ir a Desarrollos"
+          className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg border border-orange-200/70 bg-white px-2.5 py-1.5 text-xs font-medium text-orange-700 hover:bg-orange-50"
         >
           <Layers className="h-3.5 w-3.5" />
-          Ir a Desarrollos
+          <span className="hidden sm:inline">Ir a Desarrollos</span>
+          <span className="sm:hidden">Ver</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
@@ -110,7 +113,9 @@ export function FocusRadarWidget() {
           y activa el switch <strong>«En Dashboard»</strong> en tus prioridades.
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-3">
+        // Móvil: carrusel horizontal deslizable (una tarjeta y se asoma la siguiente).
+        // Desde md: cuadrícula de 3 columnas como antes.
+        <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-3 px-3 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0">
           {pinned.slice(0, 6).map((item) => {
             const progress = getDevelopmentProgress(item);
             const fresh = getFreshnessStatus(item);
@@ -119,7 +124,10 @@ export function FocusRadarWidget() {
             return (
               <div
                 key={item.id}
-                className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3 shadow-2xs"
+                className={cn(
+                  "flex min-w-0 shrink-0 snap-start flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3 shadow-2xs md:w-auto",
+                  pinned.length > 1 ? "w-[85%]" : "w-full"
+                )}
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -131,20 +139,20 @@ export function FocusRadarWidget() {
                     >
                       {SCALE_META[item.scale].shortLabel}
                     </span>
-                    <span className={cn("inline-flex items-center gap-1 text-[10px] font-medium", fresh.textClass)}>
-                      <span className={cn("h-1.5 w-1.5 rounded-full", fresh.dotClass)} />
+                    <span className={cn("inline-flex shrink-0 items-center gap-1 text-[10px] font-medium", fresh.textClass)}>
+                      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", fresh.dotClass)} />
                       {fresh.label}
                     </span>
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <Link
                       href="/developments"
-                      className="text-sm font-bold text-slate-900 hover:text-orange-600"
+                      className="block min-h-0 truncate text-sm font-bold text-slate-900 hover:text-orange-600"
                     >
                       {item.name}
                     </Link>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="truncate text-[11px] text-slate-500">
                       {item.category} · {KIND_META[item.kind].label}
                     </p>
                   </div>
@@ -170,13 +178,13 @@ export function FocusRadarWidget() {
                   <button
                     type="button"
                     onClick={() => handleQuickCheck(item, nextAction.id)}
-                    className="mt-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+                    className="mt-3 flex w-full min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
                     title="Marcar como hecho"
                   >
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-slate-300 bg-white">
                       <Check className="h-2.5 w-2.5 text-emerald-600 opacity-0 hover:opacity-100" />
                     </span>
-                    <span className="truncate">{nextAction.title}</span>
+                    <span className="min-w-0 truncate">{nextAction.title}</span>
                   </button>
                 ) : (
                   <p className="mt-3 truncate text-[11px] text-slate-400">
@@ -200,9 +208,9 @@ export function FocusRadarWidget() {
             <div className="space-y-1.5">
               {categoryRows.slice(0, 4).map(([cat, count]) => (
                 <div key={cat} className="space-y-0.5">
-                  <div className="flex justify-between text-[11px]">
-                    <span className="truncate text-slate-600">{cat}</span>
-                    <span className="font-semibold text-slate-800">{count}</span>
+                  <div className="flex justify-between gap-2 text-[11px]">
+                    <span className="min-w-0 truncate text-slate-600">{cat}</span>
+                    <span className="shrink-0 font-semibold text-slate-800">{count}</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div
@@ -232,9 +240,9 @@ export function FocusRadarWidget() {
                   const mins = it.focusMinutesSpent || 0;
                   return (
                     <div key={it.id} className="space-y-0.5">
-                      <div className="flex justify-between text-[11px]">
-                        <span className="truncate text-slate-600">{it.name}</span>
-                        <span className="font-semibold text-emerald-700">{mins} min</span>
+                      <div className="flex justify-between gap-2 text-[11px]">
+                        <span className="min-w-0 truncate text-slate-600">{it.name}</span>
+                        <span className="shrink-0 font-semibold text-emerald-700">{mins} min</span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                         <div
