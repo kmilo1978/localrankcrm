@@ -17,6 +17,19 @@ export interface DevelopmentReminder {
   done: boolean;
 }
 
+export interface DevelopmentDoc {
+  id: string;
+  name: string;
+  content: string;
+  uploadedAt: string;
+}
+
+export interface DevelopmentExtraLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
 export interface DevelopmentItem {
   id: string;
   name: string;
@@ -26,6 +39,11 @@ export interface DevelopmentItem {
   webUrl: string;
   githubUrl: string;
   tools: string[];
+  toolsToImplement?: string[]; // herramientas que quiero implementar
+  extraLinks?: DevelopmentExtraLink[]; // enlaces adicionales
+  notes?: string; // notas libres del proyecto
+  docs?: DevelopmentDoc[]; // documentos .md subidos
+  wishlist?: DevelopmentAction[]; // checklist de ideas / cosas que le quiero hacer
   scale: DevelopmentScale;
   kind: DevelopmentKind;
   showOnDashboard: boolean;
@@ -92,7 +110,10 @@ export const KIND_META: Record<
 
 export const SUGGESTED_CATEGORIES = [
   "CRM & Ventas",
+  "Prospección",
   "Networking & Ferias",
+  "Legal",
+  "Diseño",
   "IA & Automatización",
   "Marketing & SEO",
   "Contenido & Educación",
@@ -214,6 +235,9 @@ export function getPriorityScore(item: DevelopmentItem): number {
 
 export function inferCategoryLocal(item: Pick<DevelopmentItem, "name" | "description" | "tags" | "tools">): string {
   const text = `${item.name} ${item.description} ${item.tags.join(" ")} ${item.tools.join(" ")}`.toLowerCase();
+  if (/(legal|abogad|derecho|demanda|accidente|reclamo|aerocompensa|croma|juridic|contrato)/.test(text)) return "Legal";
+  if (/(prospecc|lead|scout|cold|linkedin|outreach|scraper|email finder|enriquec)/.test(text)) return "Prospección";
+  if (/(diseñ|disen|design|cuadro|art|bliss|estilo|canva|figma|video|logo|branding)/.test(text)) return "Diseño";
   if (/(qr|nfc|tarjeta|escarapela|feria|networking|evento)/.test(text)) return "Networking & Ferias";
   if (/(crm|pipeline|cliente|lead|venta|cotiz|propuesta|cartera)/.test(text)) return "CRM & Ventas";
   if (/(seo|google|ranking|anuncio|ads|marketing|redes|instagram|tiktok|funnel)/.test(text)) return "Marketing & SEO";

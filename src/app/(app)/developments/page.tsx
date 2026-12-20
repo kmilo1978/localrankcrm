@@ -152,6 +152,11 @@ export default function DevelopmentsPage() {
   const [newActionText, setNewActionText] = useState<Record<string, string>>({});
   const [newReminderDate, setNewReminderDate] = useState<Record<string, string>>({});
   const [newReminderNote, setNewReminderNote] = useState<Record<string, string>>({});
+  const [newWishText, setNewWishText] = useState<Record<string, string>>({});
+  const [newToolText, setNewToolText] = useState<Record<string, string>>({});
+  const [newLinkLabel, setNewLinkLabel] = useState<Record<string, string>>({});
+  const [newLinkUrl, setNewLinkUrl] = useState<Record<string, string>>({});
+  const [previewDoc, setPreviewDoc] = useState<{ name: string; content: string } | null>(null);
 
   // Finish-before-starting pause gate
   const [pauseGate, setPauseGate] = useState<PauseGateState | null>(null);
@@ -541,6 +546,95 @@ export default function DevelopmentsPage() {
     updateItem(item.id, (i) => ({
       ...i,
       reminders: i.reminders.filter((r) => r.id !== remId),
+    }));
+  };
+
+  const handleAddWish = (item: DevelopmentItem) => {
+    const text = (newWishText[item.id] || "").trim();
+    if (!text) return;
+    updateItem(item.id, (i) => ({
+      ...i,
+      wishlist: [...(i.wishlist || []), { id: `wish_${generateId()}`, title: text, done: false }],
+    }));
+    setNewWishText((p) => ({ ...p, [item.id]: "" }));
+  };
+
+  const handleToggleWish = (item: DevelopmentItem, wishId: string) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      wishlist: (i.wishlist || []).map((w) => (w.id === wishId ? { ...w, done: !w.done } : w)),
+    }));
+  };
+
+  const handleRemoveWish = (item: DevelopmentItem, wishId: string) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      wishlist: (i.wishlist || []).filter((w) => w.id !== wishId),
+    }));
+  };
+
+  const handleAddToolToImplement = (item: DevelopmentItem) => {
+    const text = (newToolText[item.id] || "").trim();
+    if (!text) return;
+    updateItem(item.id, (i) => ({
+      ...i,
+      toolsToImplement: [...(i.toolsToImplement || []), text],
+    }));
+    setNewToolText((p) => ({ ...p, [item.id]: "" }));
+  };
+
+  const handleRemoveToolToImplement = (item: DevelopmentItem, idx: number) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      toolsToImplement: (i.toolsToImplement || []).filter((_, j) => j !== idx),
+    }));
+  };
+
+  const handleAddExtraLink = (item: DevelopmentItem) => {
+    const url = (newLinkUrl[item.id] || "").trim();
+    const label = (newLinkLabel[item.id] || "").trim() || "Enlace";
+    if (!url) return;
+    updateItem(item.id, (i) => ({
+      ...i,
+      extraLinks: [...(i.extraLinks || []), { id: `lnk_${generateId()}`, label, url }],
+    }));
+    setNewLinkLabel((p) => ({ ...p, [item.id]: "" }));
+    setNewLinkUrl((p) => ({ ...p, [item.id]: "" }));
+  };
+
+  const handleRemoveExtraLink = (item: DevelopmentItem, linkId: string) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      extraLinks: (i.extraLinks || []).filter((l) => l.id !== linkId),
+    }));
+  };
+
+  const handleUploadMd = (item: DevelopmentItem, file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || "");
+      updateItem(item.id, (i) => ({
+        ...i,
+        docs: [
+          ...(i.docs || []),
+          {
+            id: `doc_${generateId()}`,
+            name: file.name,
+            content,
+            uploadedAt: new Date().toISOString(),
+          },
+        ],
+      }));
+      showToast(`Documento "${file.name}" guardado`);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleRemoveDoc = (item: DevelopmentItem, docId: string) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      docs: (i.docs || []).filter((d) => d.id !== docId),
     }));
   };
 
@@ -1126,6 +1220,19 @@ export default function DevelopmentsPage() {
                           <ExternalLink className="h-2.5 w-2.5" />
                         </a>
                       )}
+                      {(item.extraLinks || []).map((lnk) => (
+                        <a
+                          key={lnk.id}
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50/60 px-2 py-1 text-[11px] font-medium text-sky-800 hover:bg-sky-100/70"
+                        >
+                          <Globe className="h-3 w-3 text-sky-600" />
+                          {lnk.label}
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      ))}
                       {item.tools.map((t) => (
                         <span
                           key={t}
@@ -1428,6 +1535,250 @@ export default function DevelopmentsPage() {
                       </div>
                     </div>
                   </div>
+
+                    {/* Extra workspace: Notes, MD Docs, Wishlist, Tools to implement, Extra Links */}
+                    <div className="grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
+                      <div className="space-y-3">
+                        <div>
+                          <label className="text-xs font-semibold text-slate-700">
+                            Notas del desarrollo
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={item.notes || ""}
+                            onChange={(e) =>
+                              updateItem(item.id, (i) => ({ ...i, notes: e.target.value }))
+                            }
+                            placeholder="Ideas sueltas, decisiones, accesos de referencia (sin contraseñas)..."
+                            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-slate-400"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="mb-1.5 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-slate-700">
+                              Documentos (.md / notas)
+                            </span>
+                            <label className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100">
+                              Subir .md
+                              <input
+                                type="file"
+                                accept=".md,.markdown,.txt"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] || null;
+                                  handleUploadMd(item, f);
+                                  e.currentTarget.value = "";
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {(item.docs || []).length === 0 ? (
+                            <p className="text-[11px] text-slate-400">
+                              Sube archivos `.md` con especificaciones, prompts o planes.
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {(item.docs || []).map((doc) => (
+                                <div
+                                  key={doc.id}
+                                  className="flex items-center justify-between rounded-lg border border-indigo-100 bg-indigo-50/40 px-2.5 py-1.5 text-xs"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewDoc({ name: doc.name, content: doc.content })}
+                                    className="truncate text-left font-medium text-indigo-800 hover:underline"
+                                  >
+                                    📄 {doc.name}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveDoc(item, doc.id)}
+                                    className="ml-2 text-slate-400 hover:text-rose-600"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        {/* Cosas que quiero hacer */}
+                        <div>
+                          <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            Cosas que quiero hacer (checklist de ideas)
+                          </span>
+                          <div className="space-y-1">
+                            {(item.wishlist || []).map((w) => (
+                              <div
+                                key={w.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-1"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleWish(item, w.id)}
+                                  className="flex flex-1 items-center gap-2 text-left text-xs"
+                                >
+                                  <span
+                                    className={cn(
+                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                                      w.done
+                                        ? "border-emerald-300 bg-emerald-200 text-emerald-900"
+                                        : "border-slate-300 bg-white"
+                                    )}
+                                  >
+                                    {w.done && <Check className="h-3 w-3" />}
+                                  </span>
+                                  <span className={cn(w.done && "text-slate-400 line-through")}>
+                                    {w.title}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveWish(item, w.id)}
+                                  className="text-slate-400 hover:text-rose-600"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="mt-1.5 flex gap-2">
+                            <input
+                              type="text"
+                              value={newWishText[item.id] || ""}
+                              onChange={(e) =>
+                                setNewWishText((p) => ({ ...p, [item.id]: e.target.value }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleAddWish(item);
+                                }
+                              }}
+                              placeholder="Idea o mejora futura..."
+                              className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddWish(item)}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              Añadir
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Herramientas que quiero implementar */}
+                        <div>
+                          <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            Herramientas que quiero implementar
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(item.toolsToImplement || []).map((t, idx) => (
+                              <span
+                                key={`${t}-${idx}`}
+                                className="inline-flex items-center gap-1 rounded-full border border-emerald-200/70 bg-emerald-50/70 px-2 py-0.5 text-[11px] text-emerald-800"
+                              >
+                                {t}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveToolToImplement(item, idx)}
+                                  className="text-emerald-600 hover:text-rose-600"
+                                >
+                                  <X className="h-2.5 w-2.5" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                          <div className="mt-1.5 flex gap-2">
+                            <input
+                              type="text"
+                              value={newToolText[item.id] || ""}
+                              onChange={(e) =>
+                                setNewToolText((p) => ({ ...p, [item.id]: e.target.value }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleAddToolToImplement(item);
+                                }
+                              }}
+                              placeholder="Ej: n8n, Stripe, Composio..."
+                              className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddToolToImplement(item)}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              Añadir
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Más enlaces */}
+                        <div>
+                          <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            Más enlaces
+                          </span>
+                          <div className="space-y-1">
+                            {(item.extraLinks || []).map((lnk) => (
+                              <div
+                                key={lnk.id}
+                                className="flex items-center justify-between rounded-lg border border-sky-100 bg-sky-50/50 px-2.5 py-1 text-xs"
+                              >
+                                <a
+                                  href={lnk.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="truncate font-medium text-sky-800 hover:underline"
+                                >
+                                  {lnk.label}
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveExtraLink(item, lnk.id)}
+                                  className="ml-2 text-slate-400 hover:text-rose-600"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="mt-1.5 grid grid-cols-[110px_1fr_auto] gap-1.5">
+                            <input
+                              type="text"
+                              value={newLinkLabel[item.id] || ""}
+                              onChange={(e) =>
+                                setNewLinkLabel((p) => ({ ...p, [item.id]: e.target.value }))
+                              }
+                              placeholder="Etiqueta"
+                              className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+                            />
+                            <input
+                              type="url"
+                              value={newLinkUrl[item.id] || ""}
+                              onChange={(e) =>
+                                setNewLinkUrl((p) => ({ ...p, [item.id]: e.target.value }))
+                              }
+                              placeholder="https://..."
+                              className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddExtraLink(item)}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1803,6 +2154,27 @@ export default function DevelopmentsPage() {
           </div>
         );
       })()}
+
+      {/* Markdown Document Preview Modal */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-sm font-bold text-slate-800">📄 {previewDoc.name}</h3>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <pre className="whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+              {previewDoc.content}
+            </pre>
+          </div>
+        </div>
+      )}
 
       {/* Scheduled Reminder Popup */}
       <DevelopmentReminderPopup onStartTimer={startFocusTimer} />
