@@ -35,6 +35,7 @@ export interface DevelopmentItem {
   potentialScore: number; // 1..5 comercial
   internalScore: number; // 1..5 utilidad interna
   easeScore: number; // 1..5 facilidad de terminar
+  focusMinutesSpent?: number; // minutos acumulados con el temporizador anti-procrastinacion
   lastTouchedAt: string;
   createdAt: string;
   updatedAt: string;

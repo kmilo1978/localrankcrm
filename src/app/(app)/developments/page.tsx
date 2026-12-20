@@ -152,6 +152,12 @@ export default function DevelopmentsPage() {
   // Finish-before-starting pause gate
   const [pauseGate, setPauseGate] = useState<PauseGateState | null>(null);
 
+  // Anti-procrastination focus timer
+  const [timerDevId, setTimerDevId] = useState<string | null>(null);
+  const [timerSecondsLeft, setTimerSecondsLeft] = useState<number>(0);
+  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+  const [timerInitialMinutes, setTimerInitialMinutes] = useState<number>(15);
+
   // AI agent state
   const [aiLoading, setAiLoading] = useState<"advisor" | "categories" | null>(null);
   const [aiReport, setAiReport] = useState<string | null>(null);
@@ -174,6 +180,63 @@ export default function DevelopmentsPage() {
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3200);
+  };
+
+  useEffect(() => {
+    if (!timerRunning || !timerDevId) return;
+    const interval = window.setInterval(() => {
+      setTimerSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          const finishedMin = timerInitialMinutes;
+          const now = new Date().toISOString();
+          setItems((current) => {
+            const next = current.map((i) =>
+              i.id === timerDevId
+                ? {
+                    ...i,
+                    focusMinutesSpent: (i.focusMinutesSpent || 0) + finishedMin,
+                    lastTouchedAt: now,
+                    updatedAt: now,
+                  }
+                : i
+            );
+            saveDevelopments(next);
+            return next;
+          });
+          showToast(`¡Completaste ${finishedMin} min de enfoque!`);
+          try {
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.value = 660;
+            osc.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.25);
+          } catch {
+            // Audio unavailable
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [timerRunning, timerDevId, timerInitialMinutes]);
+
+  const startFocusTimer = (item: DevelopmentItem, minutes = 15) => {
+    setTimerDevId(item.id);
+    setTimerInitialMinutes(minutes);
+    setTimerSecondsLeft(minutes * 60);
+    setTimerRunning(true);
+    setExpandedId(item.id);
+    showToast(`Temporizador de ${minutes} min iniciado para "${item.name}"`);
+  };
+
+  const formatTimer = (totalSec: number) => {
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
   const commit = (next: DevelopmentItem[]) => {
@@ -932,6 +995,11 @@ export default function DevelopmentsPage() {
                           {pendingReminders.length} recordatorio(s)
                         </span>
                       )}
+                      {(item.focusMinutesSpent || 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                          ⏱ {item.focusMinutesSpent} min enfocados
+                        </span>
+                      )}
                     </div>
 
                     <div>
@@ -1048,7 +1116,15 @@ export default function DevelopmentsPage() {
                       <option value="parking">3ª · Estacionamiento</option>
                       <option value="done">✅ Terminado</option>
                     </select>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startFocusTimer(item, 15)}
+                        className="rounded-lg bg-orange-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-orange-600"
+                        title="Iniciar bloque de enfoque de 15 minutos"
+                      >
+                        ⏱ 15m
+                      </button>
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}
@@ -1516,10 +1592,10 @@ export default function DevelopmentsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setExpandedId(pauseGate.candidateProject.id);
+                  const candidate = pauseGate.candidateProject;
                   setScaleFilter("focus");
                   setPauseGate(null);
-                  showToast(`Enfocado en "${pauseGate.candidateProject.name}"`);
+                  startFocusTimer(candidate, 15);
                 }}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-orange-600"
               >
@@ -1577,6 +1653,62 @@ export default function DevelopmentsPage() {
           </div>
         </div>
       )}
+
+      {/* Floating Anti-Procrastination Timer */}
+      {timerDevId && (() => {
+        const activeDev = items.find((i) => i.id === timerDevId);
+        if (!activeDev) return null;
+        return (
+          <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-wrap items-center gap-3 rounded-2xl border border-orange-300 bg-slate-900 px-4 py-2.5 text-white shadow-2xl">
+            <div className="text-xs">
+              <p className="font-semibold text-orange-300">{activeDev.name}</p>
+              <p className="text-[11px] text-slate-300">
+                {getNextAction(activeDev)?.title || "Bloque anti-procrastinación"}
+              </p>
+            </div>
+            <span className="font-mono text-xl font-bold tabular-nums text-white">
+              {formatTimer(timerSecondsLeft)}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTimerRunning((r) => !r)}
+                className="rounded-lg bg-orange-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-orange-600"
+              >
+                {timerRunning ? "Pausar" : "Seguir"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTimerSecondsLeft((s) => s + 5 * 60)}
+                className="rounded-lg bg-white/15 px-2 py-1 text-xs font-medium hover:bg-white/25"
+              >
+                +5m
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const elapsedMin = Math.max(
+                    0,
+                    Math.round((timerInitialMinutes * 60 - timerSecondsLeft) / 60)
+                  );
+                  if (elapsedMin > 0) {
+                    updateItem(activeDev.id, (i) => ({
+                      ...i,
+                      focusMinutesSpent: (i.focusMinutesSpent || 0) + elapsedMin,
+                    }));
+                    showToast(`Guardados ${elapsedMin} min en "${activeDev.name}"`);
+                  }
+                  setTimerRunning(false);
+                  setTimerDevId(null);
+                }}
+                className="rounded-lg bg-white/15 px-2 py-1 text-xs font-medium hover:bg-white/25"
+              >
+                Guardar y cerrar
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Toast */}
       {toast && (
