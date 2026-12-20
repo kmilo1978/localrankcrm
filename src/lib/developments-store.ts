@@ -8,6 +8,14 @@ export interface DevelopmentAction {
   title: string;
   done: boolean;
   doneAt?: string;
+  dueDate?: string; // YYYY-MM-DD: fecha máxima para terminar este paso
+}
+
+export interface DevelopmentCompetitor {
+  id: string;
+  name: string;
+  url: string;
+  notes: string; // qué hacen, precio, en qué soy distinto
 }
 
 export interface DevelopmentReminder {
@@ -44,6 +52,9 @@ export interface DevelopmentItem {
   notes?: string; // notas libres del proyecto
   docs?: DevelopmentDoc[]; // documentos .md subidos
   wishlist?: DevelopmentAction[]; // checklist de ideas / cosas que le quiero hacer
+  competitors?: DevelopmentCompetitor[]; // competencia identificada
+  startDate?: string; // YYYY-MM-DD inicio del desarrollo (por defecto: fecha de creación)
+  deadline?: string; // YYYY-MM-DD fecha máxima para terminar
   scale: DevelopmentScale;
   kind: DevelopmentKind;
   showOnDashboard: boolean;
@@ -174,7 +185,9 @@ export function saveDevelopments(items: DevelopmentItem[]): void {
   saveToStorage(DEVELOPMENTS_STORAGE_KEY, items);
 }
 
-export function getDevelopmentProgress(item: DevelopmentItem): number {
+export function getDevelopmentProgress(
+  item: Pick<DevelopmentItem, "scale" | "actions" | "manualProgress">
+): number {
   if (item.scale === "done") return 100;
   if (!item.actions || item.actions.length === 0) {
     return Math.max(0, Math.min(100, Math.round(item.manualProgress ?? 0)));
@@ -252,9 +265,113 @@ export function inferCategoryLocal(item: Pick<DevelopmentItem, "name" | "descrip
   return "Sin categoría";
 }
 
+// ───────── Timeline / plazo máximo ─────────
+
+const DAY_MS = 86_400_000;
+
+/** Convierte "YYYY-MM-DD" en milisegundos a medianoche LOCAL (evita el desfase de zona horaria). */
+export function parseDay(value?: string): number | null {
+  if (!value) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+}
+
+export function toDayString(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function todayDayMs(): number {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+export function addDaysToDay(baseMs: number, days: number): string {
+  const d = new Date(baseMs);
+  return toDayString(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime());
+}
+
+export type TimelineState = "none" | "done" | "late" | "risk" | "ontrack";
+
+export interface TimelineInfo {
+  state: TimelineState;
+  label: string;
+  startMs: number;
+  endMs: number;
+  totalDays: number;
+  elapsedDays: number;
+  daysLeft: number;
+  timePct: number; // % del plazo ya consumido (0-100)
+}
+
+export const TIMELINE_STYLE: Record<
+  Exclude<TimelineState, "none">,
+  { badge: string; dot: string; bar: string }
+> = {
+  done: { badge: "border-emerald-200 bg-emerald-50 text-emerald-700", dot: "bg-emerald-400", bar: "bg-emerald-300" },
+  ontrack: { badge: "border-sky-200 bg-sky-50 text-sky-700", dot: "bg-sky-400", bar: "bg-indigo-300" },
+  risk: { badge: "border-amber-200 bg-amber-50 text-amber-800", dot: "bg-amber-400", bar: "bg-amber-300" },
+  late: { badge: "border-rose-200 bg-rose-50 text-rose-700", dot: "bg-rose-400", bar: "bg-rose-300" },
+};
+
+export function getTimelineInfo(input: {
+  startDate?: string;
+  deadline?: string;
+  createdAt?: string;
+  progress: number;
+  done: boolean;
+}): TimelineInfo {
+  const today = todayDayMs();
+  const end = parseDay(input.deadline);
+  const empty: TimelineInfo = {
+    state: "none",
+    label: "",
+    startMs: today,
+    endMs: today,
+    totalDays: 0,
+    elapsedDays: 0,
+    daysLeft: 0,
+    timePct: 0,
+  };
+  if (end === null) return empty;
+
+  let start = parseDay(input.startDate);
+  if (start === null) {
+    const c = input.createdAt ? new Date(input.createdAt) : null;
+    start = c && !Number.isNaN(c.getTime())
+      ? new Date(c.getFullYear(), c.getMonth(), c.getDate()).getTime()
+      : today;
+  }
+  if (start > end) start = end;
+
+  const totalDays = Math.max(1, Math.round((end - start) / DAY_MS));
+  const elapsedDays = Math.round((today - start) / DAY_MS);
+  const daysLeft = Math.round((end - today) / DAY_MS);
+  const timePct = Math.max(0, Math.min(100, (elapsedDays / totalDays) * 100));
+
+  let state: TimelineState;
+  let label: string;
+  if (input.done) {
+    state = "done";
+    label = "Terminado";
+  } else if (daysLeft < 0) {
+    state = "late";
+    label = `Atrasado ${-daysLeft} d`;
+  } else {
+    // Riesgo: ya se gastó bastante más tiempo del que se avanzó.
+    state = input.progress < timePct - 25 ? "risk" : "ontrack";
+    label = daysLeft === 0 ? "Vence hoy" : `Quedan ${daysLeft} d`;
+  }
+  return { state, label, startMs: start, endMs: end, totalDays, elapsedDays, daysLeft, timePct };
+}
+
 export function makeNewDevelopment(partial: Partial<DevelopmentItem> & { name: string }): DevelopmentItem {
   const now = nowIso();
   const base: DevelopmentItem = {
+    // Conserva TODO lo que envía el formulario (notas, herramientas por implementar,
+    // % manual, ánimo, checklists, competencia, fechas...). Antes se descartaban al crear.
+    ...partial,
     id: `dev_${generateId()}`,
     name: partial.name.trim(),
     description: partial.description?.trim() || "",

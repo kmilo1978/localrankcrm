@@ -5,7 +5,6 @@ import {
   AlertCircle,
   Bell,
   Bot,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -24,6 +23,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  type DevelopmentAction,
+  type DevelopmentCompetitor,
   type DevelopmentItem,
   type DevelopmentKind,
   type DevelopmentScale,
@@ -35,6 +36,7 @@ import {
   getFreshnessStatus,
   getNextAction,
   getPriorityScore,
+  getTimelineInfo,
   inferCategoryLocal,
   loadDevelopments,
   makeNewDevelopment,
@@ -45,6 +47,9 @@ import {
   DevelopmentReminderPopup,
   ENCOURAGING_PHRASES,
 } from "@/components/development-reminder-popup";
+import { ChecklistEditor } from "@/components/developments/checklist-editor";
+import { CompetitorsEditor } from "@/components/developments/competitors-editor";
+import { DeadlineBadge, DevelopmentTimeline } from "@/components/developments/development-timeline";
 import { generateId } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 
@@ -78,6 +83,11 @@ interface FormState {
   easeScore: number;
   manualProgress: number;
   mood: string;
+  actions: DevelopmentAction[];
+  wishlist: DevelopmentAction[];
+  competitors: DevelopmentCompetitor[];
+  startDate?: string;
+  deadline?: string;
 }
 
 const MOOD_OPTIONS = [
@@ -108,7 +118,17 @@ const EMPTY_FORM: FormState = {
   easeScore: 3,
   manualProgress: 0,
   mood: "motivado",
+  actions: [],
+  wishlist: [],
+  competitors: [],
+  startDate: undefined,
+  deadline: undefined,
 };
+
+/** Quita pasos sin texto antes de guardar. */
+function cleanChecklist(list: DevelopmentAction[]): DevelopmentAction[] {
+  return list.filter((a) => a.title.trim()).map((a) => ({ ...a, title: a.title.trim() }));
+}
 
 function parseList(raw: string): string[] {
   return raw
@@ -166,10 +186,8 @@ export default function DevelopmentsPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
 
   // Inline inputs per card
-  const [newActionText, setNewActionText] = useState<Record<string, string>>({});
   const [newReminderDate, setNewReminderDate] = useState<Record<string, string>>({});
   const [newReminderNote, setNewReminderNote] = useState<Record<string, string>>({});
-  const [newWishText, setNewWishText] = useState<Record<string, string>>({});
   const [newToolText, setNewToolText] = useState<Record<string, string>>({});
   const [newLinkLabel, setNewLinkLabel] = useState<Record<string, string>>({});
   const [newLinkUrl, setNewLinkUrl] = useState<Record<string, string>>({});
@@ -404,6 +422,11 @@ export default function DevelopmentsPage() {
       easeScore: item.easeScore,
       manualProgress: item.manualProgress ?? getDevelopmentProgress(item),
       mood: item.mood || "motivado",
+      actions: item.actions.map((a) => ({ ...a })),
+      wishlist: (item.wishlist || []).map((w) => ({ ...w })),
+      competitors: (item.competitors || []).map((c) => ({ ...c })),
+      startDate: item.startDate,
+      deadline: item.deadline,
     });
     setFormOpen(true);
   };
@@ -447,6 +470,11 @@ export default function DevelopmentsPage() {
               easeScore: form.easeScore,
               manualProgress: form.manualProgress,
               mood: form.mood,
+              actions: cleanChecklist(form.actions),
+              wishlist: cleanChecklist(form.wishlist),
+              competitors: form.competitors.filter((c) => c.name.trim()),
+              startDate: form.startDate,
+              deadline: form.deadline,
               lastTouchedAt: now,
               updatedAt: now,
             }
@@ -474,6 +502,11 @@ export default function DevelopmentsPage() {
         easeScore: form.easeScore,
         manualProgress: form.manualProgress,
         mood: form.mood,
+        actions: cleanChecklist(form.actions),
+        wishlist: cleanChecklist(form.wishlist),
+        competitors: form.competitors.filter((c) => c.name.trim()),
+        startDate: form.startDate,
+        deadline: form.deadline,
       });
       commit([created, ...items]);
       setExpandedId(created.id);
@@ -523,35 +556,6 @@ export default function DevelopmentsPage() {
     showToast("Desarrollo eliminado");
   };
 
-  const handleAddAction = (item: DevelopmentItem) => {
-    const text = (newActionText[item.id] || "").trim();
-    if (!text) return;
-    updateItem(item.id, (i) => ({
-      ...i,
-      actions: [...i.actions, { id: `act_${generateId()}`, title: text, done: false }],
-    }));
-    setNewActionText((p) => ({ ...p, [item.id]: "" }));
-  };
-
-  const handleToggleAction = (item: DevelopmentItem, actionId: string) => {
-    const now = new Date().toISOString();
-    updateItem(item.id, (i) => ({
-      ...i,
-      actions: i.actions.map((a) =>
-        a.id === actionId
-          ? { ...a, done: !a.done, doneAt: !a.done ? now : undefined }
-          : a
-      ),
-    }));
-  };
-
-  const handleRemoveAction = (item: DevelopmentItem, actionId: string) => {
-    updateItem(item.id, (i) => ({
-      ...i,
-      actions: i.actions.filter((a) => a.id !== actionId),
-    }));
-  };
-
   const handleAddReminder = (item: DevelopmentItem) => {
     const date = (newReminderDate[item.id] || "").trim();
     const note = (newReminderNote[item.id] || "").trim() || `Revisar "${item.name}"`;
@@ -576,30 +580,6 @@ export default function DevelopmentsPage() {
     updateItem(item.id, (i) => ({
       ...i,
       reminders: i.reminders.filter((r) => r.id !== remId),
-    }));
-  };
-
-  const handleAddWish = (item: DevelopmentItem) => {
-    const text = (newWishText[item.id] || "").trim();
-    if (!text) return;
-    updateItem(item.id, (i) => ({
-      ...i,
-      wishlist: [...(i.wishlist || []), { id: `wish_${generateId()}`, title: text, done: false }],
-    }));
-    setNewWishText((p) => ({ ...p, [item.id]: "" }));
-  };
-
-  const handleToggleWish = (item: DevelopmentItem, wishId: string) => {
-    updateItem(item.id, (i) => ({
-      ...i,
-      wishlist: (i.wishlist || []).map((w) => (w.id === wishId ? { ...w, done: !w.done } : w)),
-    }));
-  };
-
-  const handleRemoveWish = (item: DevelopmentItem, wishId: string) => {
-    updateItem(item.id, (i) => ({
-      ...i,
-      wishlist: (i.wishlist || []).filter((w) => w.id !== wishId),
     }));
   };
 
@@ -1162,6 +1142,18 @@ export default function DevelopmentsPage() {
             const nextAction = getNextAction(item);
             const isExpanded = expandedId === item.id;
             const pendingReminders = item.reminders.filter((r) => !r.done);
+            const timeline = getTimelineInfo({
+              startDate: item.startDate,
+              deadline: item.deadline,
+              createdAt: item.createdAt,
+              progress,
+              done: item.scale === "done",
+            });
+            const doneSteps = item.actions.filter((a) => a.done).length;
+            const wishCount = (item.wishlist || []).length;
+            const competitorCount = (item.competitors || []).length;
+            const docCount = (item.docs || []).length;
+            const notesPreview = (item.notes || "").trim();
 
             return (
               <div
@@ -1206,6 +1198,7 @@ export default function DevelopmentsPage() {
                         <span className={cn("h-2 w-2 rounded-full", fresh.dotClass)} />
                         {fresh.label}
                       </span>
+                      <DeadlineBadge info={timeline} />
                       {pendingReminders.length > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
                           <Bell className="h-3 w-3" />
@@ -1220,7 +1213,16 @@ export default function DevelopmentsPage() {
                     </div>
 
                     <div>
-                      <h3 className="text-base font-bold text-slate-900">{item.name}</h3>
+                      <h3 className="text-base font-bold text-slate-900">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                          aria-expanded={isExpanded}
+                          className="min-h-0 text-left hover:text-indigo-700"
+                        >
+                          {item.name}
+                        </button>
+                      </h3>
                       {item.description && (
                         <p className="mt-0.5 text-xs text-slate-600">{item.description}</p>
                       )}
@@ -1252,6 +1254,30 @@ export default function DevelopmentsPage() {
                         />
                       </div>
                     </div>
+
+                    {/* Resumen de lo que hay dentro: toca para ver y editar */}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                      aria-expanded={isExpanded}
+                      className="flex w-full min-h-0 flex-col gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-2.5 py-2 text-left hover:border-indigo-300 hover:bg-indigo-50/40"
+                    >
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600">
+                        <span>✅ Checklist {doneSteps}/{item.actions.length}</span>
+                        <span>💡 Ideas {wishCount}</span>
+                        <span>🏁 Competencia {competitorCount}</span>
+                        <span>📄 Docs {docCount}</span>
+                      </span>
+                      {notesPreview && (
+                        <span className="line-clamp-2 break-words text-[11px] text-slate-500">
+                          📝 {notesPreview}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600">
+                        {isExpanded ? "Ocultar detalle" : "Ver y editar detalle"}
+                        {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                      </span>
+                    </button>
 
                     {/* Quick meta row: tags, tools, links */}
                     <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1380,7 +1406,7 @@ export default function DevelopmentsPage() {
                         onClick={() => setExpandedId(isExpanded ? null : item.id)}
                         className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 md:flex-none"
                       >
-                        {isExpanded ? "Ocultar" : "Acciones"}
+                        {isExpanded ? "Ocultar" : "Detalle"}
                         {isExpanded ? (
                           <ChevronUp className="h-3.5 w-3.5" />
                         ) : (
@@ -1421,8 +1447,8 @@ export default function DevelopmentsPage() {
                         </div>
                       </div>
                     )}
-                    <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
+                    <div className="min-w-0 space-y-3">
                       <div>
                         <label className="text-xs font-semibold text-slate-700">
                           Dónde quedé (para retomar en 10 segundos)
@@ -1441,71 +1467,19 @@ export default function DevelopmentsPage() {
                       <div>
                         <div className="mb-1.5 flex items-center justify-between">
                           <span className="text-xs font-semibold text-slate-700">
-                            Acciones (suben el % automáticamente)
+                            Checklist (suben el % automáticamente)
                           </span>
                           <span className="text-[11px] font-semibold text-indigo-600">
                             {item.actions.filter((a) => a.done).length}/{item.actions.length}
                           </span>
                         </div>
-                        <div className="space-y-1.5">
-                          {item.actions.map((act) => (
-                            <div
-                              key={act.id}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => handleToggleAction(item, act.id)}
-                                className="flex flex-1 items-center gap-2 text-left text-xs"
-                              >
-                                <span
-                                  className={cn(
-                                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                                    act.done
-                                      ? "border-emerald-500 bg-emerald-500 text-white"
-                                      : "border-slate-300 bg-white"
-                                  )}
-                                >
-                                  {act.done && <Check className="h-3 w-3" />}
-                                </span>
-                                <span className={cn(act.done && "text-slate-400 line-through")}>
-                                  {act.title}
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveAction(item, act.id)}
-                                className="text-slate-400 hover:text-rose-600"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="mt-2 flex gap-2">
-                          <input
-                            type="text"
-                            value={newActionText[item.id] || ""}
-                            onChange={(e) =>
-                              setNewActionText((p) => ({ ...p, [item.id]: e.target.value }))
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                handleAddAction(item);
-                              }
-                            }}
-                            placeholder="Ej: Grabar video demo de 1 min..."
-                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-slate-400"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleAddAction(item)}
-                            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-                          >
-                            Agregar
-                          </button>
-                        </div>
+                        <ChecklistEditor
+                          items={item.actions}
+                          onChange={(next) => updateItem(item.id, (i) => ({ ...i, actions: next }))}
+                          placeholder="Ej: Grabar video demo de 1 min..."
+                          emptyHint="Sin pasos aún: agrega el primero para que el % se calcule solo."
+                          withDueDate
+                        />
                       </div>
                     </div>
 
@@ -1599,8 +1573,26 @@ export default function DevelopmentsPage() {
                     </div>
                   </div>
 
+                    {/* Timeline + plazo máximo */}
+                    <div className="space-y-2 border-t border-slate-100 pt-4">
+                      <span className="block text-xs font-semibold text-slate-700">
+                        Timeline y fecha máxima para terminar
+                      </span>
+                      <DevelopmentTimeline
+                        startDate={item.startDate}
+                        deadline={item.deadline}
+                        createdAt={item.createdAt}
+                        progress={getDevelopmentProgress(item)}
+                        done={item.scale === "done"}
+                        actions={item.actions}
+                        onChange={(c) =>
+                          updateItem(item.id, (i) => ({ ...i, startDate: c.startDate, deadline: c.deadline }))
+                        }
+                      />
+                    </div>
+
                     {/* Extra workspace: Notes, MD Docs, Wishlist, Tools to implement, Extra Links */}
-                    <div className="grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
                       <div className="space-y-3">
                         <div>
                           <label className="text-xs font-semibold text-slate-700">
@@ -1674,65 +1666,12 @@ export default function DevelopmentsPage() {
                           <span className="mb-1.5 block text-xs font-semibold text-slate-700">
                             Cosas que quiero hacer (checklist de ideas)
                           </span>
-                          <div className="space-y-1">
-                            {(item.wishlist || []).map((w) => (
-                              <div
-                                key={w.id}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-1"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleWish(item, w.id)}
-                                  className="flex flex-1 items-center gap-2 text-left text-xs"
-                                >
-                                  <span
-                                    className={cn(
-                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                                      w.done
-                                        ? "border-emerald-300 bg-emerald-200 text-emerald-900"
-                                        : "border-slate-300 bg-white"
-                                    )}
-                                  >
-                                    {w.done && <Check className="h-3 w-3" />}
-                                  </span>
-                                  <span className={cn(w.done && "text-slate-400 line-through")}>
-                                    {w.title}
-                                  </span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveWish(item, w.id)}
-                                  className="text-slate-400 hover:text-rose-600"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="mt-1.5 flex gap-2">
-                            <input
-                              type="text"
-                              value={newWishText[item.id] || ""}
-                              onChange={(e) =>
-                                setNewWishText((p) => ({ ...p, [item.id]: e.target.value }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  handleAddWish(item);
-                                }
-                              }}
-                              placeholder="Idea o mejora futura..."
-                              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleAddWish(item)}
-                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                              Añadir
-                            </button>
-                          </div>
+                          <ChecklistEditor
+                            items={item.wishlist || []}
+                            onChange={(next) => updateItem(item.id, (i) => ({ ...i, wishlist: next }))}
+                            placeholder="Idea o mejora futura..."
+                            tone="indigo"
+                          />
                         </div>
 
                         {/* Herramientas que quiero implementar */}
@@ -1839,6 +1778,17 @@ export default function DevelopmentsPage() {
                               +
                             </button>
                           </div>
+                        </div>
+
+                        {/* Competencia */}
+                        <div>
+                          <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            Competencia
+                          </span>
+                          <CompetitorsEditor
+                            items={item.competitors || []}
+                            onChange={(next) => updateItem(item.id, (i) => ({ ...i, competitors: next }))}
+                          />
                         </div>
                       </div>
                     </div>
@@ -2030,7 +1980,7 @@ export default function DevelopmentsPage() {
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
                   />
                   <p className="mt-1.5 rounded-lg border border-indigo-100 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] text-indigo-800">
-                    💡 Guardando aquí se queda todo listo; además dentro de la tarjeta puedes sumar <strong>más enlaces</strong>, <strong>.md</strong>, <strong>checklists</strong> y <strong>recordatorios</strong>.
+                    💡 Todo lo de este formulario queda guardado y lo puedes ver y editar luego en <strong>«Ver y editar detalle»</strong> de la tarjeta, donde también sumas <strong>más enlaces</strong>, <strong>.md</strong> y <strong>recordatorios</strong>.
                   </p>
                 </div>
                 <div className="sm:col-span-2">
@@ -2055,6 +2005,64 @@ export default function DevelopmentsPage() {
                     ))}
                   </div>
                 </div>
+              </div>
+
+              {/* Checklist: ver y editar desde la creación */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Checklist de pasos (suben el % automáticamente)
+                  </span>
+                  <span className="text-[11px] font-semibold text-indigo-600">
+                    {form.actions.filter((a) => a.done).length}/{form.actions.length}
+                  </span>
+                </div>
+                <ChecklistEditor
+                  items={form.actions}
+                  onChange={(next) => setForm({ ...form, actions: next })}
+                  placeholder="Ej: Diseñar la pantalla de inicio..."
+                  emptyHint="Aún no hay pasos. Agrega el primero; puedes ponerle fecha máxima."
+                  withDueDate
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Cosas que quiero hacer (checklist de ideas)
+                </span>
+                <ChecklistEditor
+                  items={form.wishlist}
+                  onChange={(next) => setForm({ ...form, wishlist: next })}
+                  placeholder="Idea o mejora futura..."
+                  tone="indigo"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700">Competencia</span>
+                <CompetitorsEditor
+                  items={form.competitors}
+                  onChange={(next) => setForm({ ...form, competitors: next })}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Timeline y fecha máxima para terminar
+                </span>
+                <DevelopmentTimeline
+                  startDate={form.startDate}
+                  deadline={form.deadline}
+                  createdAt={form.id ? items.find((x) => x.id === form.id)?.createdAt : undefined}
+                  progress={getDevelopmentProgress({
+                    scale: form.scale,
+                    actions: cleanChecklist(form.actions),
+                    manualProgress: form.manualProgress,
+                  })}
+                  done={form.scale === "done"}
+                  actions={form.actions}
+                  onChange={(c) => setForm({ ...form, startDate: c.startDate, deadline: c.deadline })}
+                />
               </div>
 
               <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
