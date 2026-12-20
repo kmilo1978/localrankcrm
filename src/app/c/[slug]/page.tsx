@@ -829,6 +829,29 @@ export default function PublicDigitalCardPage() {
                 />
               </button>
             </div>
+
+            {/* Quick floating flip + scan bar on QR back face */}
+            <div className="flex items-center justify-around rounded-2xl border border-white/15 bg-white/10 p-1.5 backdrop-blur">
+              <button
+                type="button"
+                onClick={() => setQrOverlayOpen(false)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-slate-900"
+              >
+                <QrCode className="h-4 w-4" />
+                Ver tarjeta
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setQrOverlayOpen(false);
+                  setScannerOpen(true);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <ScanLine className="h-4 w-4" />
+                Escanear
+              </button>
+            </div>
           </div>
         </div>
       )}
