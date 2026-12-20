@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { loadFromStorage } from "@/lib/local-storage";
+import { DeadlineAlertsWidget } from "@/components/deadline-alerts-widget";
 import { FocusRadarWidget } from "@/components/focus-radar-widget";
 import { DailyCheckinWidget } from "@/components/daily-checkin-widget";
 
@@ -407,6 +408,9 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Alertas de plazos de Desarrollos (solo aparece si hay alguno cerca o vencido) */}
+        <DeadlineAlertsWidget />
 
         {/* Radar de Foco (TDAH / Desarrollos) */}
         <FocusRadarWidget />

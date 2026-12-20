@@ -11,9 +11,11 @@ import {
   getFreshnessStatus,
   getNextAction,
   getPriorityScore,
+  getTimelineInfo,
   loadDevelopments,
   saveDevelopments,
 } from "@/lib/developments-store";
+import { DeadlineBadge } from "@/components/developments/development-timeline";
 import { cn } from "@/lib/utils";
 
 export function FocusRadarWidget() {
@@ -120,6 +122,13 @@ export function FocusRadarWidget() {
             const progress = getDevelopmentProgress(item);
             const fresh = getFreshnessStatus(item);
             const nextAction = getNextAction(item);
+            const timeline = getTimelineInfo({
+              startDate: item.startDate,
+              deadline: item.deadline,
+              createdAt: item.createdAt,
+              progress,
+              done: item.scale === "done",
+            });
 
             return (
               <div
@@ -155,6 +164,11 @@ export function FocusRadarWidget() {
                     <p className="truncate text-[11px] text-slate-500">
                       {item.category} · {KIND_META[item.kind].label}
                     </p>
+                    {timeline.state !== "none" && (
+                      <div className="mt-1">
+                        <DeadlineBadge info={timeline} />
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1">
