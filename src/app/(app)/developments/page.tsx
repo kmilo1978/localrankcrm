@@ -829,45 +829,64 @@ export default function DevelopmentsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-7xl space-y-4 p-4 pb-28 md:space-y-6 md:p-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-100 text-orange-700 border border-orange-200/60">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-100 text-orange-700 border border-orange-200/60">
               <Layers className="h-5 w-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h1 className="text-2xl font-bold text-slate-900">Desarrollos</h1>
-              <p className="text-sm text-slate-500">
+              <p className="text-xs text-slate-500 md:text-sm">
                 Tu radar por 3 escalas para terminar lo que empiezas y no olvidar tus ideas.
               </p>
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Móvil: botón principal a todo el ancho y las 2 acciones IA en 2 columnas iguales */}
+        <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 md:flex md:flex-wrap md:items-center">
           <button
             type="button"
             onClick={handleAutoCategorize}
             disabled={aiLoading !== null}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            <Tag className="h-3.5 w-3.5 text-indigo-600" />
-            {aiLoading === "categories" ? "Agrupando..." : "Agrupar por categorías con IA"}
+            <Tag className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+            <span className="truncate">
+              {aiLoading === "categories" ? (
+                "Agrupando..."
+              ) : (
+                <>
+                  <span className="md:hidden">Agrupar con IA</span>
+                  <span className="hidden md:inline">Agrupar por categorías con IA</span>
+                </>
+              )}
+            </span>
           </button>
           <button
             type="button"
             onClick={handleRunAdvisor}
             disabled={aiLoading !== null}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+            className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
           >
-            <Bot className="h-3.5 w-3.5" />
-            {aiLoading === "advisor" ? "Analizando..." : "Analizar con Agente IA"}
+            <Bot className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {aiLoading === "advisor" ? (
+                "Analizando..."
+              ) : (
+                <>
+                  <span className="md:hidden">Analizar con IA</span>
+                  <span className="hidden md:inline">Analizar con Agente IA</span>
+                </>
+              )}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => openCreateModal("parking")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            className="order-first col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 md:order-none md:py-2 md:text-xs"
           >
             <Plus className="h-3.5 w-3.5" />
             Nuevo desarrollo
@@ -890,7 +909,8 @@ export default function DevelopmentsPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      {/* grid-cols-[repeat(2,...)] en vez de grid-cols-2: globals.css fuerza .grid-cols-2 a 1 columna en móvil */}
+      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 md:grid-cols-5">
         <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3.5">
           <p className="text-xs font-medium text-orange-700">1ª escala · Foco</p>
           <p className="mt-1 text-2xl font-bold text-orange-900">
@@ -984,10 +1004,10 @@ export default function DevelopmentsPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <h2 className="text-sm font-semibold text-slate-900">Mapa: Potencial vs. Avance</h2>
           <p className="text-xs text-slate-500">Arriba a la derecha = ¡terminar ya!</p>
-          <svg viewBox="0 0 260 150" className="mt-3 h-32 w-full">
-            {/* Quadrant highlight */}
+          <svg viewBox="0 0 260 150" className="mt-3 h-auto w-full md:h-32">
+            {/* Quadrant highlight (etiqueta abajo para no chocar con los nombres de los puntos) */}
             <rect x="135" y="10" width="115" height="60" rx="6" fill="#ecfdf5" />
-            <text x="192" y="24" textAnchor="middle" fontSize="8" fill="#047857" fontWeight="600">
+            <text x="245" y="65" textAnchor="end" fontSize="8" fill="#047857" fontWeight="600">
               ¡Terminar primero!
             </text>
             {/* Axes */}
@@ -1069,7 +1089,8 @@ export default function DevelopmentsPage() {
 
       {/* Filters */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap gap-1.5">
+        {/* Móvil: una sola fila deslizable en vez de 2-3 filas de pestañas */}
+        <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
           {(
             [
               { id: "all", label: `Todas (${items.length})` },
@@ -1084,7 +1105,7 @@ export default function DevelopmentsPage() {
               type="button"
               onClick={() => setScaleFilter(tab.id)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                "shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
                 scaleFilter === tab.id
                   ? "bg-slate-900 text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -1094,11 +1115,11 @@ export default function DevelopmentsPage() {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 md:flex-row md:items-center">
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 md:w-auto"
           >
             <option value="all">Todas las categorías</option>
             {allCategories.map((c) => (
@@ -1112,7 +1133,7 @@ export default function DevelopmentsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar nombre, etiqueta..."
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-slate-400"
+            className="w-full min-w-0 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-slate-400 md:w-56"
           />
         </div>
       </div>
@@ -1207,15 +1228,15 @@ export default function DevelopmentsPage() {
 
                     {/* Progress bar */}
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-600">
+                      <div className="flex items-start justify-between gap-3 text-xs">
+                        <span className="min-w-0 text-slate-600">
                           {nextAction
                             ? `Siguiente paso: ${nextAction.title}`
                             : item.actions.length === 0
                               ? "Sin acciones aún — agrega pasos para calcular el %"
                               : "¡Todas las acciones completadas!"}
                         </span>
-                        <span className="font-bold text-slate-900">{progress}%</span>
+                        <span className="shrink-0 font-bold text-slate-900">{progress}%</span>
                       </div>
                       <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                         <div
@@ -1292,44 +1313,47 @@ export default function DevelopmentsPage() {
                   </div>
 
                   {/* Right controls */}
-                  <div className="flex flex-wrap items-center gap-2 md:flex-col md:items-end">
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
-                      <span>En Dashboard</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={item.showOnDashboard}
-                        onClick={() => handleToggleDashboard(item)}
-                        className={cn(
-                          "relative h-5 w-9 rounded-full transition-colors",
-                          item.showOnDashboard ? "bg-emerald-500" : "bg-slate-300"
-                        )}
-                      >
-                        <span
+                  <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 md:items-end md:border-0 md:pt-0">
+                    <div className="flex items-center gap-2 md:flex-col md:items-end">
+                      <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
+                        <span>En Dashboard</span>
+                        {/* min-h-0: globals.css da min-height 36px a todo <button> en móvil y deforma el switch */}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={item.showOnDashboard}
+                          onClick={() => handleToggleDashboard(item)}
                           className={cn(
-                            "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform",
-                            item.showOnDashboard ? "left-4" : "left-0.5"
+                            "relative h-5 min-h-0 w-9 shrink-0 rounded-full transition-colors",
+                            item.showOnDashboard ? "bg-emerald-500" : "bg-slate-300"
                           )}
-                        />
-                      </button>
-                    </label>
-                    <select
-                      value={item.scale}
-                      onChange={(e) =>
-                        handleScaleChange(item, e.target.value as DevelopmentScale)
-                      }
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
-                    >
-                      <option value="focus">1ª · Foco principal</option>
-                      <option value="queue">2ª · En cola</option>
-                      <option value="parking">3ª · Estacionamiento</option>
-                      <option value="done">✅ Terminado</option>
-                    </select>
-                    <div className="flex flex-wrap items-center gap-1">
+                        >
+                          <span
+                            className={cn(
+                              "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform",
+                              item.showOnDashboard ? "left-4" : "left-0.5"
+                            )}
+                          />
+                        </button>
+                      </label>
+                      <select
+                        value={item.scale}
+                        onChange={(e) =>
+                          handleScaleChange(item, e.target.value as DevelopmentScale)
+                        }
+                        className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 md:flex-none"
+                      >
+                        <option value="focus">1ª · Foco principal</option>
+                        <option value="queue">2ª · En cola</option>
+                        <option value="parking">3ª · Estacionamiento</option>
+                        <option value="done">✅ Terminado</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 md:gap-1">
                       <button
                         type="button"
                         onClick={() => startFocusTimer(item, 15)}
-                        className="rounded-lg border border-orange-200 bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-800 hover:bg-orange-200/70"
+                        className="flex-1 rounded-lg border border-orange-200 bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-800 hover:bg-orange-200/70 md:flex-none"
                         title="Iniciar bloque de enfoque de 15 minutos"
                       >
                         ⏱ 15m
@@ -1338,7 +1362,7 @@ export default function DevelopmentsPage() {
                         type="button"
                         onClick={() => handleProjectAnalyst(item)}
                         disabled={aiLoading === `analyst_${item.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                        className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 md:flex-none"
                         title="Analizar complejidad, mercado y guardar resumen"
                       >
                         <Bot className="h-3.5 w-3.5" />
@@ -1347,14 +1371,14 @@ export default function DevelopmentsPage() {
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                        className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 md:flex-none"
                       >
                         Editar
                       </button>
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 md:flex-none"
                       >
                         {isExpanded ? "Ocultar" : "Acciones"}
                         {isExpanded ? (
@@ -1366,10 +1390,11 @@ export default function DevelopmentsPage() {
                       <button
                         type="button"
                         onClick={() => handleDelete(item)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        className="inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 max-md:h-9 max-md:w-9 max-md:border-slate-200"
                         title="Eliminar"
+                        aria-label="Eliminar"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4 md:h-3.5 md:w-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1471,7 +1496,7 @@ export default function DevelopmentsPage() {
                               }
                             }}
                             placeholder="Ej: Grabar video demo de 1 min..."
-                            className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-slate-400"
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-slate-400"
                           />
                           <button
                             type="button"
@@ -1493,7 +1518,7 @@ export default function DevelopmentsPage() {
                             Score: {getPriorityScore(item)}
                           </span>
                         </div>
-                        <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                        <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2 text-center text-[11px]">
                           <div className="rounded-lg bg-white p-2">
                             <p className="text-slate-500">Comercial</p>
                             <p className="font-bold text-amber-600">★ {item.potentialScore}/5</p>
@@ -1698,7 +1723,7 @@ export default function DevelopmentsPage() {
                                 }
                               }}
                               placeholder="Idea o mejora futura..."
-                              className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none"
+                              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none"
                             />
                             <button
                               type="button"
@@ -1746,7 +1771,7 @@ export default function DevelopmentsPage() {
                                 }
                               }}
                               placeholder="Ej: n8n, Stripe, Composio..."
-                              className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none"
+                              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none"
                             />
                             <button
                               type="button"
@@ -1787,7 +1812,7 @@ export default function DevelopmentsPage() {
                               </div>
                             ))}
                           </div>
-                          <div className="mt-1.5 grid grid-cols-[110px_1fr_auto] gap-1.5">
+                          <div className="mt-1.5 grid grid-cols-[96px_minmax(0,1fr)_auto] gap-1.5 md:grid-cols-[110px_minmax(0,1fr)_auto]">
                             <input
                               type="text"
                               value={newLinkLabel[item.id] || ""}
@@ -1795,7 +1820,7 @@ export default function DevelopmentsPage() {
                                 setNewLinkLabel((p) => ({ ...p, [item.id]: e.target.value }))
                               }
                               placeholder="Etiqueta"
-                              className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+                              className="min-w-0 rounded-lg border border-slate-200 px-2 py-1 text-xs"
                             />
                             <input
                               type="url"
@@ -1804,7 +1829,7 @@ export default function DevelopmentsPage() {
                                 setNewLinkUrl((p) => ({ ...p, [item.id]: e.target.value }))
                               }
                               placeholder="https://..."
-                              className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+                              className="min-w-0 rounded-lg border border-slate-200 px-2 py-1 text-xs"
                             />
                             <button
                               type="button"
@@ -1827,16 +1852,18 @@ export default function DevelopmentsPage() {
 
       {/* Create / Edit Modal */}
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 md:items-center md:p-4">
+          {/* Móvil: hoja inferior a todo el ancho (max-md:!max-w-none anula el límite de globals.css) */}
+          <div className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-2xl bg-white px-4 pb-0 pt-0 shadow-xl max-md:!max-w-none md:max-h-[90vh] md:rounded-2xl md:p-5">
+            <div className="sticky top-0 z-10 -mx-4 mb-4 flex items-center justify-between border-b border-slate-100 bg-white px-4 py-3 md:static md:mx-0 md:border-0 md:p-0">
               <h2 className="text-lg font-bold text-slate-900">
                 {form.id ? "Editar desarrollo" : "Nuevo desarrollo"}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
-                className="rounded-md p-1 text-slate-400 hover:bg-slate-100"
+                className="inline-flex items-center justify-center rounded-md p-1 text-slate-400 hover:bg-slate-100 max-md:h-9 max-md:w-9"
+                aria-label="Cerrar"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2074,14 +2101,14 @@ export default function DevelopmentsPage() {
               </div>
 
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
-                <span className="font-medium text-slate-800">Mostrar en el Dashboard (Radar de Foco)</span>
+                <span className="pr-3 font-medium text-slate-800">Mostrar en el Dashboard (Radar de Foco)</span>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={form.showOnDashboard}
                   onClick={() => setForm({ ...form, showOnDashboard: !form.showOnDashboard })}
                   className={cn(
-                    "relative h-5 w-9 rounded-full transition-colors",
+                    "relative h-5 min-h-0 w-9 shrink-0 rounded-full transition-colors",
                     form.showOnDashboard ? "bg-emerald-500" : "bg-slate-300"
                   )}
                 >
@@ -2094,17 +2121,17 @@ export default function DevelopmentsPage() {
                 </button>
               </label>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-slate-100 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:p-0 md:pt-2">
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="flex-1 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 md:flex-none"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="flex-1 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 md:flex-none"
                 >
                   {form.id ? "Guardar cambios" : "Crear desarrollo"}
                 </button>
@@ -2117,7 +2144,7 @@ export default function DevelopmentsPage() {
       {/* Gentle Finish-Before-Starting Pause Modal */}
       {pauseGate?.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
                 <AlertCircle className="h-5 w-5" />
@@ -2215,9 +2242,9 @@ export default function DevelopmentsPage() {
         const activeDev = items.find((i) => i.id === timerDevId);
         if (!activeDev) return null;
         return (
-          <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-wrap items-center gap-3 rounded-2xl border border-orange-300 bg-slate-900 px-4 py-2.5 text-white shadow-2xl">
-            <div className="text-xs">
-              <p className="font-semibold text-orange-300">{activeDev.name}</p>
+          <div className="fixed bottom-20 left-1/2 z-50 flex w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border border-orange-300 bg-slate-900 px-4 py-2.5 text-white shadow-2xl md:bottom-5 md:w-auto md:justify-start">
+            <div className="min-w-0 text-xs">
+              <p className="truncate font-semibold text-orange-300">{activeDev.name}</p>
               <p className="text-[11px] text-slate-300">
                 {getNextAction(activeDev)?.title || "Bloque anti-procrastinación"}
               </p>
@@ -2292,7 +2319,7 @@ export default function DevelopmentsPage() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">
+        <div className="fixed bottom-20 left-4 right-4 z-50 rounded-xl text-center md:bottom-5 md:left-auto md:right-5 md:text-left bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">
           {toast}
         </div>
       )}
