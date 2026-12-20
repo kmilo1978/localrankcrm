@@ -44,6 +44,21 @@ export function FocusRadarWidget() {
       return getPriorityScore(b) - getPriorityScore(a);
     });
 
+  const totalFocusMinutes = items.reduce((sum, i) => sum + (i.focusMinutesSpent || 0), 0);
+  const categoryMap = new Map<string, number>();
+  items.forEach((i) => {
+    const cat = i.category || "Sin categoría";
+    categoryMap.set(cat, (categoryMap.get(cat) || 0) + 1);
+  });
+  const categoryRows = Array.from(categoryMap.entries()).sort((a, b) => b[1] - a[1]);
+  const maxCatCount = Math.max(1, ...categoryRows.map((r) => r[1]));
+
+  const timeRows = [...items]
+    .filter((i) => (i.focusMinutesSpent || 0) > 0)
+    .sort((a, b) => (b.focusMinutesSpent || 0) - (a.focusMinutesSpent || 0))
+    .slice(0, 4);
+  const maxTime = Math.max(15, ...timeRows.map((i) => i.focusMinutesSpent || 0));
+
   const handleQuickCheck = (item: DevelopmentItem, actionId: string) => {
     const now = new Date().toISOString();
     const next = items.map((i) =>
@@ -171,6 +186,68 @@ export function FocusRadarWidget() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Pastel Charts: Categorías & Tiempo de trabajo */}
+      {items.length > 0 && (
+        <div className="mt-4 grid gap-3 border-t border-orange-100 pt-3 md:grid-cols-2">
+          <div className="rounded-xl border border-slate-100 bg-white/80 p-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-700">Desarrollos por categoría</span>
+              <span className="text-[11px] text-slate-400">{items.length} total</span>
+            </div>
+            <div className="space-y-1.5">
+              {categoryRows.slice(0, 4).map(([cat, count]) => (
+                <div key={cat} className="space-y-0.5">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="truncate text-slate-600">{cat}</span>
+                    <span className="font-semibold text-slate-800">{count}</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-sky-200"
+                      style={{ width: `${Math.max(10, Math.round((count / maxCatCount) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 bg-white/80 p-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-700">Tiempo de trabajo enfocado</span>
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                ⏱ {totalFocusMinutes} min
+              </span>
+            </div>
+            {timeRows.length === 0 ? (
+              <p className="py-3 text-center text-[11px] text-slate-400">
+                Aún no registras minutos. Usa el botón <strong>⏱ 15m</strong> en Desarrollos.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {timeRows.map((it) => {
+                  const mins = it.focusMinutesSpent || 0;
+                  return (
+                    <div key={it.id} className="space-y-0.5">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="truncate text-slate-600">{it.name}</span>
+                        <span className="font-semibold text-emerald-700">{mins} min</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-emerald-200"
+                          style={{ width: `${Math.max(10, Math.round((mins / maxTime) * 100))}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>
