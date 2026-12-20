@@ -76,7 +76,17 @@ interface FormState {
   potentialScore: number;
   internalScore: number;
   easeScore: number;
+  mood: string;
 }
+
+const MOOD_OPTIONS = [
+  { id: "motivado", label: "😊 Motivado" },
+  { id: "curioso", label: "✨ Curioso" },
+  { id: "indiferente", label: "😐 Me da igual" },
+  { id: "bloqueado", label: "😰 Bloqueado" },
+  { id: "cansado", label: "🥱 Cansado" },
+  { id: "orgulloso", label: "🏆 Orgulloso" },
+];
 
 const EMPTY_FORM: FormState = {
   name: "",
@@ -95,6 +105,7 @@ const EMPTY_FORM: FormState = {
   potentialScore: 3,
   internalScore: 3,
   easeScore: 3,
+  mood: "motivado",
 };
 
 function parseList(raw: string): string[] {
@@ -389,6 +400,7 @@ export default function DevelopmentsPage() {
       potentialScore: item.potentialScore,
       internalScore: item.internalScore,
       easeScore: item.easeScore,
+      mood: item.mood || "motivado",
     });
     setFormOpen(true);
   };
@@ -430,6 +442,7 @@ export default function DevelopmentsPage() {
               potentialScore: form.potentialScore,
               internalScore: form.internalScore,
               easeScore: form.easeScore,
+              mood: form.mood,
               lastTouchedAt: now,
               updatedAt: now,
             }
@@ -455,6 +468,7 @@ export default function DevelopmentsPage() {
         potentialScore: form.potentialScore,
         internalScore: form.internalScore,
         easeScore: form.easeScore,
+        mood: form.mood,
       });
       commit([created, ...items]);
       setExpandedId(created.id);
@@ -1154,6 +1168,14 @@ export default function DevelopmentsPage() {
                       <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
                         {item.category || "Sin categoría"}
                       </span>
+                      {item.mood && (() => {
+                        const foundMood = MOOD_OPTIONS.find((m) => m.id === item.mood);
+                        return foundMood ? (
+                          <span className="rounded-full border border-slate-200/70 bg-white px-2 py-0.5 text-[11px] text-slate-600">
+                            {foundMood.label}
+                          </span>
+                        ) : null;
+                      })()}
                       <span className={cn("inline-flex items-center gap-1 text-[11px] font-medium", fresh.textClass)}>
                         <span className={cn("h-2 w-2 rounded-full", fresh.dotClass)} />
                         {fresh.label}
@@ -1976,8 +1998,30 @@ export default function DevelopmentsPage() {
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
                   />
                   <p className="mt-1.5 rounded-lg border border-indigo-100 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] text-indigo-800">
-                    💡 Al guardar, se abrirá la tarjeta en <strong>Acciones</strong> donde podrás agregar <strong>más enlaces</strong>, subir <strong>documentos .md</strong>, tu <strong>checklist</strong> y <strong>recordatorios</strong>.
+                    💡 Guardando aquí se queda todo listo; además dentro de la tarjeta puedes sumar <strong>más enlaces</strong>, <strong>.md</strong>, <strong>checklists</strong> y <strong>recordatorios</strong>.
                   </p>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    ¿Cómo me siento con este desarrollo?
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MOOD_OPTIONS.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setForm({ ...form, mood: m.id })}
+                        className={cn(
+                          "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                          form.mood === m.id
+                            ? "border-indigo-300 bg-indigo-100 text-indigo-900"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        )}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 

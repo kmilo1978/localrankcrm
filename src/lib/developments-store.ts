@@ -56,6 +56,7 @@ export interface DevelopmentItem {
   focusMinutesSpent?: number; // minutos acumulados con el temporizador anti-procrastinacion
   analystReport?: string; // resumen guardado del Analista Tecnico & Mercado
   analystUpdatedAt?: string;
+  mood?: string; // emocion / energia actual con este proyecto
   lastTouchedAt: string;
   createdAt: string;
   updatedAt: string;
