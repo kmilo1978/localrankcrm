@@ -67,6 +67,8 @@ interface FormState {
   webUrl: string;
   githubUrl: string;
   tools: string;
+  toolsToImplement: string;
+  notes: string;
   scale: DevelopmentScale;
   kind: DevelopmentKind;
   showOnDashboard: boolean;
@@ -84,6 +86,8 @@ const EMPTY_FORM: FormState = {
   webUrl: "",
   githubUrl: "",
   tools: "",
+  toolsToImplement: "",
+  notes: "",
   scale: "parking",
   kind: "both",
   showOnDashboard: false,
@@ -376,6 +380,8 @@ export default function DevelopmentsPage() {
       webUrl: item.webUrl,
       githubUrl: item.githubUrl,
       tools: item.tools.join(", "),
+      toolsToImplement: (item.toolsToImplement || []).join(", "),
+      notes: item.notes || "",
       scale: item.scale,
       kind: item.kind,
       showOnDashboard: item.showOnDashboard,
@@ -393,6 +399,7 @@ export default function DevelopmentsPage() {
     const now = new Date().toISOString();
     const tags = parseList(form.tags);
     const tools = parseList(form.tools);
+    const toolsToImplement = parseList(form.toolsToImplement);
     const chosenCategory =
       form.category.trim() ||
       inferCategoryLocal({
@@ -414,6 +421,8 @@ export default function DevelopmentsPage() {
               webUrl: form.webUrl.trim(),
               githubUrl: form.githubUrl.trim(),
               tools,
+              toolsToImplement,
+              notes: form.notes.trim(),
               scale: form.scale,
               kind: form.kind,
               showOnDashboard: form.showOnDashboard,
@@ -437,6 +446,8 @@ export default function DevelopmentsPage() {
         webUrl: form.webUrl,
         githubUrl: form.githubUrl,
         tools,
+        toolsToImplement,
+        notes: form.notes.trim(),
         scale: form.scale,
         kind: form.kind,
         showOnDashboard: form.showOnDashboard,
@@ -1941,6 +1952,32 @@ export default function DevelopmentsPage() {
                     placeholder="Una línea corta para retomar rápido..."
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Herramientas que quiero implementar (separadas por coma)
+                  </label>
+                  <input
+                    value={form.toolsToImplement}
+                    onChange={(e) => setForm({ ...form, toolsToImplement: e.target.value })}
+                    placeholder="Ej: n8n, Stripe, Composio..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Notas iniciales
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.notes}
+                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                    placeholder="Ideas sueltas, detalles clave, pendientes..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
+                  />
+                  <p className="mt-1.5 rounded-lg border border-indigo-100 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] text-indigo-800">
+                    💡 Al guardar, se abrirá la tarjeta en <strong>Acciones</strong> donde podrás agregar <strong>más enlaces</strong>, subir <strong>documentos .md</strong>, tu <strong>checklist</strong> y <strong>recordatorios</strong>.
+                  </p>
                 </div>
               </div>
 
