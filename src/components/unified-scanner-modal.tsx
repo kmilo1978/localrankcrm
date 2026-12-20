@@ -31,11 +31,18 @@ type ParsedLead = {
   sourceLabel: string;
 };
 
+function isReadableLine(line: string): boolean {
+  const letters = (line.match(/[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9]/g) || []).length;
+  if (letters < 3) return false;
+  const ratio = letters / Math.max(1, line.replace(/\s+/g, "").length);
+  return ratio >= 0.55;
+}
+
 function parseOcrText(raw: string, mode: ScanMode): ParsedLead {
   const lines = raw
     .split(/\r?\n/)
-    .map((l) => l.replace(/\s+/g, " ").trim())
-    .filter((l) => l.length >= 2);
+    .map((l) => l.replace(/[^\p{L}\p{N}\s@.+:/_-]/gu, " ").replace(/\s+/g, " ").trim())
+    .filter(isReadableLine);
 
   const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
   const urlMatch = raw.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
@@ -63,9 +70,59 @@ function parseOcrText(raw: string, mode: ScanMode): ParsedLead {
     phone,
     email,
     website,
-    rawText: raw,
+    rawText: lines.join("\n"),
     sourceLabel: mode === "badge" ? "Escarapela OCR" : "Tarjeta OCR",
   };
+}
+
+function enhanceCanvasForOcr(srcCanvas: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement("canvas");
+  out.width = srcCanvas.width;
+  out.height = srcCanvas.height;
+  const ctx = out.getContext("2d");
+  if (!ctx) return srcCanvas;
+  ctx.drawImage(srcCanvas, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const gray = 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+    // Boost contrast strongly to cut glare and plastic reflections
+    const boosted = Math.max(0, Math.min(255, (gray - 128) * 1.65 + 128));
+    d[i] = boosted;
+    d[i + 1] = boosted;
+    d[i + 2] = boosted;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+function cropCenterCanvas(srcCanvas: HTMLCanvasElement, mode: ScanMode): HTMLCanvasElement {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const cropW = mode === "badge" ? Math.round(w * 0.72) : Math.round(w * 0.88);
+  const cropH = mode === "badge" ? Math.round(h * 0.72) : Math.round(h * 0.55);
+  const sx = Math.max(0, Math.round((w - cropW) / 2));
+  const sy = Math.max(0, Math.round((h - cropH) / 2));
+  const out = document.createElement("canvas");
+  out.width = cropW;
+  out.height = cropH;
+  const ctx = out.getContext("2d");
+  if (!ctx) return srcCanvas;
+  ctx.drawImage(srcCanvas, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+  return out;
+}
+
+function canvasToCompactJpeg(canvas: HTMLCanvasElement): string {
+  const maxDim = 1400;
+  const scale = Math.min(1, maxDim / Math.max(canvas.width, canvas.height));
+  if (scale >= 1) return canvas.toDataURL("image/jpeg", 0.85);
+  const scaled = document.createElement("canvas");
+  scaled.width = Math.round(canvas.width * scale);
+  scaled.height = Math.round(canvas.height * scale);
+  const ctx = scaled.getContext("2d");
+  if (!ctx) return canvas.toDataURL("image/jpeg", 0.85);
+  ctx.drawImage(canvas, 0, 0, scaled.width, scaled.height);
+  return scaled.toDataURL("image/jpeg", 0.85);
 }
 
 function parseQrPayload(data: string): ParsedLead {
@@ -222,12 +279,64 @@ export function UnifiedScannerModal({
 
   async function runOcrOnImage(source: string | HTMLCanvasElement) {
     setProcessing(true);
-    setStatusMsg(mode === "badge" ? "Leyendo escarapela..." : "Leyendo tarjeta...");
+    setStatusMsg(mode === "badge" ? "Leyendo escarapela con IA..." : "Leyendo tarjeta con IA...");
     try {
+      // 1. Prepare compact JPEG for Gemini Vision (much more accurate on glossy event badges)
+      let imageDataUrl = "";
+      if (typeof source === "string") {
+        imageDataUrl = source;
+      } else {
+        imageDataUrl = canvasToCompactJpeg(source);
+      }
+
+      if (imageDataUrl.startsWith("data:image/")) {
+        try {
+          const aiRes = await fetch("/api/ai/ocr-card", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageDataUrl, mode: mode === "badge" ? "badge" : "card" }),
+          });
+          if (aiRes.ok) {
+            const payload = (await aiRes.json()) as {
+              ok?: boolean;
+              data?: {
+                name?: string;
+                role?: string;
+                company?: string;
+                phone?: string;
+                email?: string;
+                website?: string;
+                rawText?: string;
+              };
+            };
+            if (payload?.ok && payload.data) {
+              setParsed({
+                name: payload.data.name || "",
+                role: payload.data.role || "",
+                company: payload.data.company || "",
+                phone: payload.data.phone || "",
+                email: payload.data.email || "",
+                website: payload.data.website || "",
+                rawText: payload.data.rawText || "",
+                sourceLabel: mode === "badge" ? "Escarapela (IA Vision)" : "Tarjeta (IA Vision)",
+              });
+              setStatusMsg("");
+              return;
+            }
+          }
+        } catch {
+          // Fall through to enhanced Tesseract.js
+        }
+      }
+
+      // 2. Local fallback: enhanced high-contrast grayscale + clean symbol filtering
+      setStatusMsg(mode === "badge" ? "Mejorando contraste y leyendo..." : "Leyendo tarjeta (modo local)...");
+      const ocrInput = source instanceof HTMLCanvasElement ? enhanceCanvasForOcr(source) : source;
       const Tesseract = await import("tesseract.js");
-      const res = await Tesseract.recognize(source, "spa+eng");
+      const res = await Tesseract.recognize(ocrInput, "spa+eng");
       const lead = parseOcrText(res.data.text || "", mode);
       setParsed(lead);
+      setStatusMsg("");
     } catch {
       setStatusMsg("No se pudo leer la imagen. Intenta con más luz o más cerca.");
     } finally {
@@ -259,7 +368,8 @@ export function UnifiedScannerModal({
     }
 
     stopCamera();
-    await runOcrOnImage(canvas);
+    const cropped = cropCenterCanvas(canvas, mode);
+    await runOcrOnImage(cropped);
   }
 
   function handleGalleryUpload(e: React.ChangeEvent<HTMLInputElement>) {
