@@ -137,6 +137,104 @@ export default function OcrSettingsPage() {
     setPreviewUrl(objectUrl);
 
     try {
+      // 1. Try Gemini Vision (/api/ai/ocr-card) first — handles glossy badges, glare & fancy fonts
+      const toDataUrl = (f: File) =>
+        new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const raw = typeof reader.result === "string" ? reader.result : "";
+            if (!raw) return resolve("");
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 1400;
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              const c = document.createElement("canvas");
+              c.width = Math.max(1, Math.round(img.width * scale));
+              c.height = Math.max(1, Math.round(img.height * scale));
+              const ctx = c.getContext("2d");
+              if (!ctx) return resolve(raw);
+              ctx.drawImage(img, 0, 0, c.width, c.height);
+              resolve(c.toDataURL("image/jpeg", 0.86));
+            };
+            img.onerror = () => resolve(raw);
+            img.src = raw;
+          };
+          reader.onerror = () => resolve("");
+          reader.readAsDataURL(f);
+        });
+
+      const imageDataUrl = await toDataUrl(file);
+      let aiWorked = false;
+      if (imageDataUrl.startsWith("data:image/")) {
+        setProgressPct(40);
+        try {
+          const aiRes = await fetch("/api/ai/ocr-card", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageDataUrl, mode: "badge" }),
+          });
+          if (aiRes.ok) {
+            const payload = (await aiRes.json()) as {
+              ok?: boolean;
+              data?: {
+                name?: string;
+                role?: string;
+                company?: string;
+                phone?: string;
+                email?: string;
+                website?: string;
+                rawText?: string;
+              };
+            };
+            if (payload?.ok && payload.data) {
+              const aiText = (payload.data.rawText || "").trim();
+              setRawText(aiText);
+              setConfidence(98);
+              const parsedAi: ParsedCard = {
+                name: payload.data.name || "",
+                company: payload.data.company || "",
+                role: payload.data.role || "",
+                phone: payload.data.phone || "",
+                email: payload.data.email || "",
+                website: payload.data.website || "",
+                notes: aiText ? `Texto detectado (IA Vision):\n${aiText}` : "",
+              };
+              setForm(parsedAi);
+              setProgressPct(100);
+              aiWorked = true;
+              if (autoSave && parsedAi.name.trim() && (parsedAi.phone.trim() || parsedAi.email.trim()) && consent) {
+                const capture = captureLeadLocally({
+                  cardSlug: "ocr-scan",
+                  eventId: eventId || undefined,
+                  source: "direct",
+                  name: parsedAi.name.trim(),
+                  company: parsedAi.company.trim() || undefined,
+                  phone: parsedAi.phone.trim() || undefined,
+                  email: parsedAi.email.trim() || undefined,
+                  website: parsedAi.website.trim() || undefined,
+                  interest: parsedAi.role.trim() ? `Contacto OCR (${parsedAi.role.trim()})` : "Escarapela / Tarjeta (IA Vision)",
+                  notes: parsedAi.notes.trim() || undefined,
+                  consentGiven: true,
+                });
+                const eventName = events.find((ev) => ev.id === eventId)?.name;
+                setSavedMsg(
+                  capture.isDuplicate
+                    ? `Guardado automático: se actualizó "${parsedAi.name}" (ya existía)${eventName ? ` en "${eventName}"` : ""}.`
+                    : `Guardado automático en Contactos y Pipeline: "${parsedAi.name}"${eventName ? ` (evento: "${eventName}")` : ""}.`
+                );
+              }
+            }
+          }
+        } catch {
+          // Fall through to local Tesseract.js
+        }
+      }
+
+      if (aiWorked) {
+        return;
+      }
+
+      // 2. Local fallback: Tesseract.js with garbage-line filtering
       const Tesseract = await import("tesseract.js");
       const result = await Tesseract.recognize(file, "spa+eng", {
         logger: (m) => {
@@ -145,13 +243,21 @@ export default function OcrSettingsPage() {
           }
         },
       });
-      const text = (result.data.text || "").trim();
-      setRawText(text);
+      const raw = (result.data.text || "").trim();
+      const cleanLines = raw
+        .split(/\r?\n/)
+        .map((l) => l.replace(/[^\p{L}\p{N}\s@.+:/_-]/gu, " ").replace(/\s+/g, " ").trim())
+        .filter((l) => {
+          const alnum = (l.match(/[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9]/g) || []).length;
+          return alnum >= 3 && alnum / Math.max(1, l.replace(/\s+/g, "").length) >= 0.6;
+        });
+      const text = cleanLines.join("\n");
+      setRawText(text || raw);
       setConfidence(Math.round(result.data.confidence || 0));
       const parsed = parseBusinessCardText(text);
       setForm(parsed);
       if (!text) {
-        setErrorMsg("No se detectó texto claro. Intenta con mejor iluminación o más cerca de la tarjeta.");
+        setErrorMsg("No se detectó texto claro. Intenta con mejor iluminación o más cerca de la tarjeta/escarapela.");
       } else if (autoSave && parsed.name.trim() && (parsed.phone.trim() || parsed.email.trim()) && consent) {
         const capture = captureLeadLocally({
           cardSlug: "ocr-scan",
@@ -280,7 +386,7 @@ export default function OcrSettingsPage() {
             <Upload className="h-4 w-4" /> Subir imagen
           </button>
           <span className="text-xs text-muted-foreground">
-            Motor real Tesseract.js (español + inglés, sin costo por escaneo)
+            IA Vision (Gemini) + respaldo local Tesseract.js (español + inglés)
           </span>
         </div>
 
