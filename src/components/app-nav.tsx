@@ -69,7 +69,7 @@ const NAV_CATEGORIES: NavCategory[] = [
   { label: "Prospección", items: [
     { href: "/radar", label: "Radar", icon: Bookmark },
     { href: "/lead-finder", label: "Lead Finder B2B", icon: Users },
-    { href: "/scout", label: "Scout Scraper", icon: Search, badge: "soon" },
+    { href: "/monid", label: "Monid · Fuentes de datos", icon: Search, badge: "nuevo" },
     { href: "/linkedin", label: "LinkedIn", icon: Linkedin },
     { href: "/cold-contacts", label: "Prospección", icon: Thermometer },
     { href: "/email-finder", label: "Email Finder", icon: Mail },
