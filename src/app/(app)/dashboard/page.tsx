@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { loadFromStorage } from "@/lib/local-storage";
 import { FocusRadarWidget } from "@/components/focus-radar-widget";
+import { DailyCheckinWidget } from "@/components/daily-checkin-widget";
 
 type Contact = {
   id: string;
@@ -407,6 +408,9 @@ export default function DashboardPage() {
 
         {/* Radar de Foco (TDAH / Desarrollos) */}
         <FocusRadarWidget />
+
+        {/* Enfoque diario + Récord del mes */}
+        <DailyCheckinWidget />
 
         {/* KPI Grid */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
