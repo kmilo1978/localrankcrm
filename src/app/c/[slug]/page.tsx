@@ -11,8 +11,12 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  QrCode,
   Share2,
   UserPlus,
+  Wifi,
+  WifiOff,
+  X,
 } from "lucide-react";
 import {
   DEFAULT_CONSENT_TEXT,
@@ -59,6 +63,8 @@ export default function PublicDigitalCardPage() {
   const [formError, setFormError] = useState("");
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(true);
+  const [qrOverlayOpen, setQrOverlayOpen] = useState(false);
+  const [offlineQr, setOfflineQr] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -294,7 +300,7 @@ export default function PublicDigitalCardPage() {
 
   return (
     <div
-      className={`min-h-screen px-4 py-6 ${fontClass} ${isDark ? "bg-slate-950" : "bg-slate-100"}`}
+      className={`min-h-screen px-4 pt-6 pb-28 ${fontClass} ${isDark ? "bg-slate-950" : "bg-slate-100"}`}
       style={wrapperStyle}
     >
       <div className="mx-auto w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-xl border border-slate-200">
@@ -581,7 +587,7 @@ export default function PublicDigitalCardPage() {
           <SocialIconRow socialLinks={card.socialLinks} email={card.email} accent={accent} interactive />
 
           {/* Lead capture */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div id="deja-tus-datos" className="scroll-mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
             {submitted ? (
               <div className="flex flex-col items-center gap-2 py-2 text-center">
                 <CheckCircle2 className="h-8 w-8 text-emerald-600" />
@@ -696,6 +702,125 @@ export default function PublicDigitalCardPage() {
           )}
         </div>
       </div>
+
+      {/* Feria-ready floating bottom action bar */}
+      <div className="fixed bottom-4 left-1/2 z-40 w-[calc(100%-24px)] max-w-md -translate-x-1/2">
+        <div className="flex items-center justify-around rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setQrOverlayOpen(true)}
+            className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold text-slate-800 active:bg-slate-100"
+          >
+            <QrCode className="h-5 w-5" style={{ color: accent }} />
+            <span>QR</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadVCard}
+            className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold text-slate-800 active:bg-slate-100"
+          >
+            <Download className="h-5 w-5" style={{ color: accent }} />
+            <span>Guardar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold text-slate-800 active:bg-slate-100"
+          >
+            <Share2 className="h-5 w-5" style={{ color: accent }} />
+            <span>{copied ? "Copiado" : "Compartir"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowForm(true);
+              document.getElementById("deja-tus-datos")?.scrollIntoView({ behavior: "smooth" });
+            }}
+            className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold text-white shadow-sm"
+            style={{ backgroundColor: accent }}
+          >
+            <UserPlus className="h-5 w-5" />
+            <span>Conectar</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Full-screen dark QR overlay with Offline vCard switch */}
+      {qrOverlayOpen && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-between px-6 py-8 text-center text-white"
+          style={{
+            background: `linear-gradient(160deg, #0b0f19 0%, #111827 55%, ${accent} 145%)`,
+          }}
+        >
+          <div className="flex w-full max-w-sm items-center justify-between">
+            <span className="rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-medium backdrop-blur">
+              {offlineQr ? "Guarda sin internet" : "Escanea para conectar"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setQrOverlayOpen(false)}
+              className="rounded-full bg-white/15 p-2 hover:bg-white/25"
+              aria-label="Cerrar QR"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="my-4 rounded-3xl border-4 bg-white p-3.5 shadow-2xl" style={{ borderColor: accent }}>
+            <QrCodeView
+              value={offlineQr ? buildVCard(card) : typeof window !== "undefined" ? window.location.href : ""}
+              label={card.name}
+              fgColor="#0f172a"
+              bgColor="#ffffff"
+              logoUrl={offlineQr ? undefined : card.logoUrl}
+              size={240}
+            />
+          </div>
+
+          <div className="w-full max-w-sm space-y-4">
+            <div>
+              <h3 className="text-2xl font-bold">{card.name}</h3>
+              {(card.role || card.company) && (
+                <p className="mt-0.5 text-xs text-white/80">
+                  {[card.role, card.company].filter(Boolean).join(" · ")}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur">
+              <div className="flex items-center gap-2 text-left">
+                {offlineQr ? (
+                  <WifiOff className="h-4 w-4 text-amber-300 shrink-0" />
+                ) : (
+                  <Wifi className="h-4 w-4 text-emerald-300 shrink-0" />
+                )}
+                <div>
+                  <p className="text-xs font-semibold">Modo sin conexión</p>
+                  <p className="text-[11px] text-white/75">
+                    {offlineQr ? "vCard directa dentro del QR" : "Abre tu tarjeta web completa"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={offlineQr}
+                onClick={() => setOfflineQr((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  offlineQr ? "bg-amber-400" : "bg-white/25"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    offlineQr ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
