@@ -1,0 +1,1589 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertCircle,
+  Bell,
+  Bot,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Flame,
+  FolderGit2,
+  Globe,
+  Layers,
+  PauseCircle,
+  Plus,
+  Sparkles,
+  Star,
+  Tag,
+  Trash2,
+  Wrench,
+  X,
+} from "lucide-react";
+import {
+  type DevelopmentItem,
+  type DevelopmentKind,
+  type DevelopmentScale,
+  KIND_META,
+  SCALE_META,
+  SUGGESTED_CATEGORIES,
+  getDaysSinceTouched,
+  getDevelopmentProgress,
+  getFreshnessStatus,
+  getNextAction,
+  getPriorityScore,
+  inferCategoryLocal,
+  loadDevelopments,
+  makeNewDevelopment,
+  saveDevelopments,
+} from "@/lib/developments-store";
+import { crmAI } from "@/lib/ai-client";
+import { generateId } from "@/lib/local-storage";
+import { cn } from "@/lib/utils";
+
+type ScaleFilter = "all" | DevelopmentScale;
+
+interface PauseGateState {
+  open: boolean;
+  reason: string;
+  candidateProject: DevelopmentItem;
+  intent: "create" | "promote";
+  promoteId?: string;
+}
+
+interface FormState {
+  id?: string;
+  name: string;
+  description: string;
+  category: string;
+  tags: string;
+  webUrl: string;
+  githubUrl: string;
+  tools: string;
+  scale: DevelopmentScale;
+  kind: DevelopmentKind;
+  showOnDashboard: boolean;
+  whereILeftOff: string;
+  potentialScore: number;
+  internalScore: number;
+  easeScore: number;
+}
+
+const EMPTY_FORM: FormState = {
+  name: "",
+  description: "",
+  category: "",
+  tags: "",
+  webUrl: "",
+  githubUrl: "",
+  tools: "",
+  scale: "parking",
+  kind: "both",
+  showOnDashboard: false,
+  whereILeftOff: "",
+  potentialScore: 3,
+  internalScore: 3,
+  easeScore: 3,
+};
+
+function parseList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function StarPicker({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+        <span>{label}</span>
+        <span className="text-slate-900 font-semibold">{value}/5</span>
+      </div>
+      <div className="flex items-center gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => onChange(n)}
+            className="p-0.5 transition-transform hover:scale-110"
+          >
+            <Star
+              className={cn(
+                "h-5 w-5",
+                n <= value ? "fill-amber-400 text-amber-400" : "text-slate-300"
+              )}
+            />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function DevelopmentsPage() {
+  const [items, setItems] = useState<DevelopmentItem[]>([]);
+  const [mounted, setMounted] = useState(false);
+  const [scaleFilter, setScaleFilter] = useState<ScaleFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // Modal state
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+
+  // Inline inputs per card
+  const [newActionText, setNewActionText] = useState<Record<string, string>>({});
+  const [newReminderDate, setNewReminderDate] = useState<Record<string, string>>({});
+  const [newReminderNote, setNewReminderNote] = useState<Record<string, string>>({});
+
+  // Finish-before-starting pause gate
+  const [pauseGate, setPauseGate] = useState<PauseGateState | null>(null);
+
+  // AI agent state
+  const [aiLoading, setAiLoading] = useState<"advisor" | "categories" | null>(null);
+  const [aiReport, setAiReport] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    setItems(loadDevelopments());
+    setMounted(true);
+
+    const onStorage = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.key === "developments_v1") {
+        setItems(loadDevelopments());
+      }
+    };
+    window.addEventListener("localrank-storage", onStorage);
+    return () => window.removeEventListener("localrank-storage", onStorage);
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  const commit = (next: DevelopmentItem[]) => {
+    setItems(next);
+    saveDevelopments(next);
+  };
+
+  // Metrics & charts
+  const stats = useMemo(() => {
+    const focus = items.filter((i) => i.scale === "focus");
+    const queue = items.filter((i) => i.scale === "queue");
+    const parking = items.filter((i) => i.scale === "parking");
+    const done = items.filter((i) => i.scale === "done");
+    const active = items.filter((i) => i.scale !== "done");
+    const avgProgress =
+      active.length > 0
+        ? Math.round(active.reduce((sum, i) => sum + getDevelopmentProgress(i), 0) / active.length)
+        : 0;
+    const onDashboard = items.filter((i) => i.showOnDashboard).length;
+    const internalCount = items.filter((i) => i.kind === "internal").length;
+    const commercialCount = items.filter((i) => i.kind === "commercial").length;
+    const bothCount = items.filter((i) => i.kind === "both").length;
+
+    const categoryMap = new Map<string, number>();
+    items.forEach((i) => {
+      const cat = i.category || "Sin categoría";
+      categoryMap.set(cat, (categoryMap.get(cat) || 0) + 1);
+    });
+    const categories = Array.from(categoryMap.entries()).sort((a, b) => b[1] - a[1]);
+
+    return {
+      focus,
+      queue,
+      parking,
+      done,
+      active,
+      avgProgress,
+      onDashboard,
+      internalCount,
+      commercialCount,
+      bothCount,
+      categories,
+    };
+  }, [items]);
+
+  const allCategories = useMemo(
+    () => stats.categories.map(([c]) => c),
+    [stats.categories]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items
+      .filter((i) => (scaleFilter === "all" ? true : i.scale === scaleFilter))
+      .filter((i) => (categoryFilter === "all" ? true : (i.category || "Sin categoría") === categoryFilter))
+      .filter((i) => {
+        if (!q) return true;
+        return (
+          i.name.toLowerCase().includes(q) ||
+          i.description.toLowerCase().includes(q) ||
+          i.category.toLowerCase().includes(q) ||
+          i.tags.some((t) => t.toLowerCase().includes(q)) ||
+          i.tools.some((t) => t.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        const order: Record<DevelopmentScale, number> = { focus: 0, queue: 1, parking: 2, done: 3 };
+        if (order[a.scale] !== order[b.scale]) return order[a.scale] - order[b.scale];
+        return getPriorityScore(b) - getPriorityScore(a);
+      });
+  }, [items, scaleFilter, categoryFilter, search]);
+
+  // Finish-before-starting check
+  const findPauseCandidate = (excludeId?: string): { candidate: DevelopmentItem; reason: string } | null => {
+    const focusItems = items.filter((i) => i.scale === "focus" && i.id !== excludeId);
+    const nearlyDone = focusItems
+      .filter((i) => getDevelopmentProgress(i) >= 70)
+      .sort((a, b) => getDevelopmentProgress(b) - getDevelopmentProgress(a))[0];
+
+    if (nearlyDone) {
+      return {
+        candidate: nearlyDone,
+        reason: `Ya tienes "${nearlyDone.name}" al ${getDevelopmentProgress(nearlyDone)}%. Está muy cerca de terminarse.`,
+      };
+    }
+    if (focusItems.length >= 3) {
+      const oldest = [...focusItems].sort(
+        (a, b) => getDaysSinceTouched(b) - getDaysSinceTouched(a)
+      )[0];
+      if (!oldest) return null;
+      return {
+        candidate: oldest,
+        reason: `Ya tienes ${focusItems.length} desarrollos en 1ª escala (Foco principal). El máximo sano es 3.`,
+      };
+    }
+    return null;
+  };
+
+  const openCreateModal = (defaultScale: DevelopmentScale = "parking", skipGate = false) => {
+    if (!skipGate) {
+      const check = findPauseCandidate();
+      if (check) {
+        setPauseGate({
+          open: true,
+          reason: check.reason,
+          candidateProject: check.candidate,
+          intent: "create",
+        });
+        return;
+      }
+    }
+    setForm({
+      ...EMPTY_FORM,
+      scale: defaultScale,
+      showOnDashboard: defaultScale === "focus",
+    });
+    setFormOpen(true);
+  };
+
+  const openEditModal = (item: DevelopmentItem) => {
+    setForm({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      category: item.category,
+      tags: item.tags.join(", "),
+      webUrl: item.webUrl,
+      githubUrl: item.githubUrl,
+      tools: item.tools.join(", "),
+      scale: item.scale,
+      kind: item.kind,
+      showOnDashboard: item.showOnDashboard,
+      whereILeftOff: item.whereILeftOff,
+      potentialScore: item.potentialScore,
+      internalScore: item.internalScore,
+      easeScore: item.easeScore,
+    });
+    setFormOpen(true);
+  };
+
+  const handleSaveForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    const now = new Date().toISOString();
+    const tags = parseList(form.tags);
+    const tools = parseList(form.tools);
+    const chosenCategory =
+      form.category.trim() ||
+      inferCategoryLocal({
+        name: form.name,
+        description: form.description,
+        tags,
+        tools,
+      });
+
+    if (form.id) {
+      const next = items.map((i) =>
+        i.id === form.id
+          ? {
+              ...i,
+              name: form.name.trim(),
+              description: form.description.trim(),
+              category: chosenCategory,
+              tags,
+              webUrl: form.webUrl.trim(),
+              githubUrl: form.githubUrl.trim(),
+              tools,
+              scale: form.scale,
+              kind: form.kind,
+              showOnDashboard: form.showOnDashboard,
+              whereILeftOff: form.whereILeftOff.trim(),
+              potentialScore: form.potentialScore,
+              internalScore: form.internalScore,
+              easeScore: form.easeScore,
+              lastTouchedAt: now,
+              updatedAt: now,
+            }
+          : i
+      );
+      commit(next);
+      showToast("Desarrollo actualizado");
+    } else {
+      const created = makeNewDevelopment({
+        name: form.name,
+        description: form.description,
+        category: chosenCategory,
+        tags,
+        webUrl: form.webUrl,
+        githubUrl: form.githubUrl,
+        tools,
+        scale: form.scale,
+        kind: form.kind,
+        showOnDashboard: form.showOnDashboard,
+        whereILeftOff: form.whereILeftOff,
+        potentialScore: form.potentialScore,
+        internalScore: form.internalScore,
+        easeScore: form.easeScore,
+      });
+      commit([created, ...items]);
+      setExpandedId(created.id);
+      showToast("Desarrollo guardado");
+    }
+    setFormOpen(false);
+  };
+
+  const updateItem = (id: string, updater: (item: DevelopmentItem) => DevelopmentItem) => {
+    const now = new Date().toISOString();
+    commit(
+      items.map((i) =>
+        i.id === id ? { ...updater(i), lastTouchedAt: now, updatedAt: now } : i
+      )
+    );
+  };
+
+  const handleScaleChange = (item: DevelopmentItem, target: DevelopmentScale, skipGate = false) => {
+    if (target === "focus" && item.scale !== "focus" && !skipGate) {
+      const check = findPauseCandidate(item.id);
+      if (check) {
+        setPauseGate({
+          open: true,
+          reason: check.reason,
+          candidateProject: check.candidate,
+          intent: "promote",
+          promoteId: item.id,
+        });
+        return;
+      }
+    }
+    updateItem(item.id, (i) => ({
+      ...i,
+      scale: target,
+      showOnDashboard: target === "focus" ? true : i.showOnDashboard,
+    }));
+    showToast(`Movido a ${SCALE_META[target].shortLabel}`);
+  };
+
+  const handleToggleDashboard = (item: DevelopmentItem) => {
+    updateItem(item.id, (i) => ({ ...i, showOnDashboard: !i.showOnDashboard }));
+  };
+
+  const handleDelete = (item: DevelopmentItem) => {
+    if (!window.confirm(`¿Eliminar "${item.name}"?`)) return;
+    commit(items.filter((i) => i.id !== item.id));
+    showToast("Desarrollo eliminado");
+  };
+
+  const handleAddAction = (item: DevelopmentItem) => {
+    const text = (newActionText[item.id] || "").trim();
+    if (!text) return;
+    updateItem(item.id, (i) => ({
+      ...i,
+      actions: [...i.actions, { id: `act_${generateId()}`, title: text, done: false }],
+    }));
+    setNewActionText((p) => ({ ...p, [item.id]: "" }));
+  };
+
+  const handleToggleAction = (item: DevelopmentItem, actionId: string) => {
+    const now = new Date().toISOString();
+    updateItem(item.id, (i) => ({
+      ...i,
+      actions: i.actions.map((a) =>
+        a.id === actionId
+          ? { ...a, done: !a.done, doneAt: !a.done ? now : undefined }
+          : a
+      ),
+    }));
+  };
+
+  const handleRemoveAction = (item: DevelopmentItem, actionId: string) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      actions: i.actions.filter((a) => a.id !== actionId),
+    }));
+  };
+
+  const handleAddReminder = (item: DevelopmentItem) => {
+    const date = (newReminderDate[item.id] || "").trim();
+    const note = (newReminderNote[item.id] || "").trim() || `Revisar "${item.name}"`;
+    if (!date) return;
+    updateItem(item.id, (i) => ({
+      ...i,
+      reminders: [...i.reminders, { id: `rem_${generateId()}`, date, note, done: false }],
+    }));
+    setNewReminderDate((p) => ({ ...p, [item.id]: "" }));
+    setNewReminderNote((p) => ({ ...p, [item.id]: "" }));
+    showToast("Recordatorio agregado");
+  };
+
+  const handleToggleReminder = (item: DevelopmentItem, remId: string) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      reminders: i.reminders.map((r) => (r.id === remId ? { ...r, done: !r.done } : r)),
+    }));
+  };
+
+  const handleRemoveReminder = (item: DevelopmentItem, remId: string) => {
+    updateItem(item.id, (i) => ({
+      ...i,
+      reminders: i.reminders.filter((r) => r.id !== remId),
+    }));
+  };
+
+  // AI: Auto-group by categories
+  const handleAutoCategorize = async () => {
+    if (items.length === 0) return;
+    setAiLoading("categories");
+    try {
+      const updatedLocal = items.map((i) => ({
+        ...i,
+        category: inferCategoryLocal(i),
+      }));
+
+      let finalItems = updatedLocal;
+      try {
+        const prompt = `Clasifica estos proyectos en categorías cortas y consistentes (elige de: ${SUGGESTED_CATEGORIES.join(", ")}). Responde SOLO un JSON válido con formato {"items":[{"id":"...","category":"..."}]}.\nProyectos:\n${JSON.stringify(
+          items.map((i) => ({
+            id: i.id,
+            name: i.name,
+            description: i.description,
+            tags: i.tags,
+            tools: i.tools,
+          }))
+        )}`;
+        const raw = await crmAI(prompt);
+        const match = raw?.match(/\{[\s\S]*\}/);
+        if (match) {
+          const parsed = JSON.parse(match[0]) as {
+            items?: Array<{ id: string; category: string }>;
+          };
+          if (Array.isArray(parsed.items)) {
+            const map = new Map(parsed.items.map((x) => [x.id, x.category]));
+            finalItems = items.map((i) => ({
+              ...i,
+              category: map.get(i.id) || inferCategoryLocal(i),
+            }));
+          }
+        }
+      } catch {
+        // Fallback already calculated locally
+      }
+
+      commit(finalItems);
+      showToast("Proyectos agrupados por categorías");
+    } finally {
+      setAiLoading(null);
+    }
+  };
+
+  // AI: Focus Advisor Agent
+  const handleRunAdvisor = async () => {
+    if (items.length === 0) return;
+    setAiLoading("advisor");
+    const active = items.filter((i) => i.scale !== "done");
+    const sorted = [...active].sort((a, b) => getPriorityScore(b) - getPriorityScore(a));
+    const topFinish = sorted[0];
+    const topCommercial = [...active].sort((a, b) => b.potentialScore - a.potentialScore)[0];
+    const stale = [...active]
+      .filter((i) => i.scale === "focus" && getDaysSinceTouched(i) >= 4)
+      .sort((a, b) => getDaysSinceTouched(b) - getDaysSinceTouched(a))[0];
+
+    const fallbackReport = [
+      topFinish
+        ? `🏆 **Terminar primero:** ${topFinish.name} (${getDevelopmentProgress(topFinish)}% avance · puntaje ${getPriorityScore(topFinish)}). Siguiente paso: ${getNextAction(topFinish)?.title || "Definir el último paso y marcarlo terminado"}.`
+        : "No tienes proyectos activos por ahora.",
+      topCommercial
+        ? `💰 **Mayor potencial comercial:** ${topCommercial.name} (${topCommercial.potentialScore}/5 estrellas · ${KIND_META[topCommercial.kind].label}).`
+        : "",
+      stale
+        ? `⏸️ **Revisar o pausar:** ${stale.name} lleva ${getDaysSinceTouched(stale)} días sin movimiento. Si no es prioridad esta semana, pásalo a 2ª escala (En cola) para despejar tu mente.`
+        : "✅ **Buen ritmo:** todos tus focos actuales se han movido recientemente.",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    try {
+      const prompt = `Eres un asesor cercano y práctico para una persona con TDAH que construye varios proyectos. En español simple, directo y sin jerga técnica, analiza esta lista y entrega exactamente 4 puntos cortos:\n1) 🏆 Terminar primero\n2) 💰 Mayor potencial comercial\n3) ⏸️ Pausar o bajar de escala\n4) 🎯 Tu micro-paso de 15 minutos hoy\nDatos:\n${JSON.stringify(
+        active.map((i) => ({
+          name: i.name,
+          scale: i.scale,
+          kind: i.kind,
+          category: i.category,
+          progress: getDevelopmentProgress(i),
+          daysIdle: getDaysSinceTouched(i),
+          potential: i.potentialScore,
+          internal: i.internalScore,
+          ease: i.easeScore,
+          nextAction: getNextAction(i)?.title || null,
+        }))
+      )}`;
+      const resp = await crmAI(prompt);
+      setAiReport(resp && resp.trim().length > 20 ? resp.trim() : fallbackReport);
+    } catch {
+      setAiReport(fallbackReport);
+    } finally {
+      setAiLoading(null);
+    }
+  };
+
+  // Donut SVG math
+  const donutTotal = Math.max(1, items.length);
+  const donutSegments = [
+    { label: "Foco", value: stats.focus.length, color: "#f97316" },
+    { label: "En cola", value: stats.queue.length, color: "#3b82f6" },
+    { label: "Estacionamiento", value: stats.parking.length, color: "#94a3b8" },
+    { label: "Terminados", value: stats.done.length, color: "#10b981" },
+  ];
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  let runningOffset = 0;
+
+  if (!mounted) {
+    return (
+      <div className="p-6 text-sm text-slate-500">Cargando Desarrollos...</div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+      {/* Header */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-sm">
+              <Layers className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Desarrollos</h1>
+              <p className="text-sm text-slate-500">
+                Tu radar por 3 escalas para terminar lo que empiezas y no olvidar tus ideas.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleAutoCategorize}
+            disabled={aiLoading !== null}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Tag className="h-3.5 w-3.5 text-indigo-600" />
+            {aiLoading === "categories" ? "Agrupando..." : "Agrupar por categorías con IA"}
+          </button>
+          <button
+            type="button"
+            onClick={handleRunAdvisor}
+            disabled={aiLoading !== null}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+          >
+            <Bot className="h-3.5 w-3.5" />
+            {aiLoading === "advisor" ? "Analizando..." : "Analizar con Agente IA"}
+          </button>
+          <button
+            type="button"
+            onClick={() => openCreateModal("parking")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Nuevo desarrollo
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3.5">
+          <p className="text-xs font-medium text-orange-700">1ª escala · Foco</p>
+          <p className="mt-1 text-2xl font-bold text-orange-900">
+            {stats.focus.length}
+            <span className="text-sm font-medium text-orange-600"> / 3</span>
+          </p>
+        </div>
+        <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5">
+          <p className="text-xs font-medium text-blue-700">2ª escala · En cola</p>
+          <p className="mt-1 text-2xl font-bold text-blue-900">{stats.queue.length}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+          <p className="text-xs font-medium text-slate-500">3ª · Estacionamiento</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{stats.parking.length}</p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+          <p className="text-xs font-medium text-emerald-700">Terminados</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-900">{stats.done.length}</p>
+        </div>
+        <div className="col-span-2 rounded-xl border border-slate-200 bg-white p-3.5 md:col-span-1">
+          <p className="text-xs font-medium text-slate-500">Avance promedio</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{stats.avgProgress}%</p>
+          <p className="text-[11px] text-slate-400">{stats.onDashboard} en Dashboard</p>
+        </div>
+      </div>
+
+      {/* AI Advisor Report */}
+      {aiReport && (
+        <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-4 shadow-sm">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-bold text-indigo-900">
+              <Sparkles className="h-4 w-4 text-indigo-600" />
+              Recomendación de tu Agente Asesor IA
+            </div>
+            <button
+              type="button"
+              onClick={() => setAiReport(null)}
+              className="rounded-md p-1 text-slate-400 hover:bg-white hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
+            {aiReport}
+          </div>
+        </div>
+      )}
+
+      {/* Visual Charts Grid */}
+      <div className="grid gap-4 md:grid-cols-3">
+        {/* Donut: Escalas */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h2 className="text-sm font-semibold text-slate-900">Distribución por escalas</h2>
+          <p className="text-xs text-slate-500">Balance real de todos tus desarrollos</p>
+          <div className="mt-4 flex items-center gap-5">
+            <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0 -rotate-90">
+              <circle cx="50" cy="50" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="12" />
+              {donutSegments.map((seg) => {
+                if (seg.value === 0) return null;
+                const len = (seg.value / donutTotal) * circumference;
+                const dashOffset = -runningOffset;
+                runningOffset += len;
+                return (
+                  <circle
+                    key={seg.label}
+                    cx="50"
+                    cy="50"
+                    r={radius}
+                    fill="none"
+                    stroke={seg.color}
+                    strokeWidth="12"
+                    strokeDasharray={`${len} ${circumference - len}`}
+                    strokeDashoffset={dashOffset}
+                  />
+                );
+              })}
+            </svg>
+            <div className="space-y-1.5 text-xs">
+              {donutSegments.map((seg) => (
+                <div key={seg.label} className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: seg.color }} />
+                  <span className="text-slate-600">{seg.label}</span>
+                  <span className="font-semibold text-slate-900">{seg.value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Scatter: Potencial vs Avance */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h2 className="text-sm font-semibold text-slate-900">Mapa: Potencial vs. Avance</h2>
+          <p className="text-xs text-slate-500">Arriba a la derecha = ¡terminar ya!</p>
+          <svg viewBox="0 0 260 150" className="mt-3 h-32 w-full">
+            {/* Quadrant highlight */}
+            <rect x="135" y="10" width="115" height="60" rx="6" fill="#ecfdf5" />
+            <text x="192" y="24" textAnchor="middle" fontSize="8" fill="#047857" fontWeight="600">
+              ¡Terminar primero!
+            </text>
+            {/* Axes */}
+            <line x1="25" y1="130" x2="250" y2="130" stroke="#cbd5e1" strokeWidth="1" />
+            <line x1="25" y1="10" x2="25" y2="130" stroke="#cbd5e1" strokeWidth="1" />
+            <text x="137" y="145" textAnchor="middle" fontSize="8" fill="#64748b">
+              % de avance →
+            </text>
+            <text x="10" y="72" textAnchor="middle" fontSize="8" fill="#64748b" transform="rotate(-90 10 72)">
+              Potencial →
+            </text>
+            {stats.active.map((item) => {
+              const p = getDevelopmentProgress(item);
+              const x = 30 + (p / 100) * 212;
+              const y = 122 - ((item.potentialScore - 1) / 4) * 100;
+              const color =
+                item.scale === "focus"
+                  ? "#f97316"
+                  : item.scale === "queue"
+                    ? "#3b82f6"
+                    : "#94a3b8";
+              return (
+                <g key={item.id}>
+                  <circle cx={x} cy={y} r="7" fill={color} opacity="0.88">
+                    <title>{`${item.name} · ${p}% · Potencial ${item.potentialScore}/5`}</title>
+                  </circle>
+                  <text
+                    x={x}
+                    y={y - 10}
+                    textAnchor="middle"
+                    fontSize="7"
+                    fill="#334155"
+                    fontWeight="600"
+                  >
+                    {item.name.slice(0, 10)}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {/* Bars: Categorías & Tipo */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h2 className="text-sm font-semibold text-slate-900">Por categoría y enfoque</h2>
+          <p className="text-xs text-slate-500">Dónde está puesta tu energía</p>
+          <div className="mt-3 space-y-2">
+            {stats.categories.slice(0, 4).map(([cat, count]) => {
+              const pct = Math.round((count / donutTotal) * 100);
+              return (
+                <div key={cat} className="space-y-0.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="truncate text-slate-700">{cat}</span>
+                    <span className="font-semibold text-slate-900">{count}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-100">
+                    <div
+                      className="h-2 rounded-full bg-indigo-500"
+                      style={{ width: `${Math.max(8, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+              🛠️ Interna: <strong>{stats.internalCount}</strong>
+            </span>
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
+              💰 Vender: <strong>{stats.commercialCount}</strong>
+            </span>
+            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700">
+              🚀 Ambos: <strong>{stats.bothCount}</strong>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "all", label: `Todas (${items.length})` },
+              { id: "focus", label: `🔥 Foco (${stats.focus.length})` },
+              { id: "queue", label: `⏳ En cola (${stats.queue.length})` },
+              { id: "parking", label: `🅿️ Estacionamiento (${stats.parking.length})` },
+              { id: "done", label: `✅ Terminados (${stats.done.length})` },
+            ] as Array<{ id: ScaleFilter; label: string }>
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setScaleFilter(tab.id)}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                scaleFilter === tab.id
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+          >
+            <option value="all">Todas las categorías</option>
+            {allCategories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar nombre, etiqueta..."
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-slate-400"
+          />
+        </div>
+      </div>
+
+      {/* Development Cards */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <p className="text-sm font-medium text-slate-700">No hay desarrollos en esta vista.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Agrega tu primer proyecto o idea para tenerlo en el radar sin olvidarlo.
+          </p>
+          <button
+            type="button"
+            onClick={() => openCreateModal("focus")}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Crear desarrollo
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((item) => {
+            const progress = getDevelopmentProgress(item);
+            const fresh = getFreshnessStatus(item);
+            const nextAction = getNextAction(item);
+            const isExpanded = expandedId === item.id;
+            const pendingReminders = item.reminders.filter((r) => !r.done);
+
+            return (
+              <div
+                key={item.id}
+                className={cn(
+                  "rounded-2xl border bg-white p-4 shadow-xs transition-all",
+                  item.scale === "focus" ? "border-orange-200" : "border-slate-200"
+                )}
+              >
+                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                          SCALE_META[item.scale].bg,
+                          "text-white"
+                        )}
+                      >
+                        {item.scale === "focus" && <Flame className="h-3 w-3" />}
+                        {SCALE_META[item.scale].shortLabel}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                          KIND_META[item.kind].badge
+                        )}
+                      >
+                        {KIND_META[item.kind].label}
+                      </span>
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                        {item.category || "Sin categoría"}
+                      </span>
+                      <span className={cn("inline-flex items-center gap-1 text-[11px] font-medium", fresh.textClass)}>
+                        <span className={cn("h-2 w-2 rounded-full", fresh.dotClass)} />
+                        {fresh.label}
+                      </span>
+                      {pendingReminders.length > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                          <Bell className="h-3 w-3" />
+                          {pendingReminders.length} recordatorio(s)
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">{item.name}</h3>
+                      {item.description && (
+                        <p className="mt-0.5 text-xs text-slate-600">{item.description}</p>
+                      )}
+                    </div>
+
+                    {/* Progress bar */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-600">
+                          {nextAction
+                            ? `Siguiente paso: ${nextAction.title}`
+                            : item.actions.length === 0
+                              ? "Sin acciones aún — agrega pasos para calcular el %"
+                              : "¡Todas las acciones completadas!"}
+                        </span>
+                        <span className="font-bold text-slate-900">{progress}%</span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-all duration-300",
+                            progress === 100
+                              ? "bg-emerald-500"
+                              : progress >= 70
+                                ? "bg-orange-500"
+                                : "bg-indigo-500"
+                          )}
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Quick meta row: tags, tools, links */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {item.webUrl && (
+                        <a
+                          href={item.webUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Globe className="h-3 w-3 text-blue-600" />
+                          Web
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      )}
+                      {item.githubUrl && (
+                        <a
+                          href={item.githubUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <FolderGit2 className="h-3 w-3 text-slate-800" />
+                          GitHub
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      )}
+                      {item.tools.map((t) => (
+                        <span
+                          key={t}
+                          className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-[11px] text-slate-600"
+                        >
+                          <Wrench className="h-2.5 w-2.5" />
+                          {t}
+                        </span>
+                      ))}
+                      {item.tags.map((t) => (
+                        <span
+                          key={t}
+                          className="rounded-md bg-slate-50 px-2 py-0.5 text-[11px] text-slate-500"
+                        >
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Right controls */}
+                  <div className="flex flex-wrap items-center gap-2 md:flex-col md:items-end">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
+                      <span>En Dashboard</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={item.showOnDashboard}
+                        onClick={() => handleToggleDashboard(item)}
+                        className={cn(
+                          "relative h-5 w-9 rounded-full transition-colors",
+                          item.showOnDashboard ? "bg-emerald-500" : "bg-slate-300"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform",
+                            item.showOnDashboard ? "left-4" : "left-0.5"
+                          )}
+                        />
+                      </button>
+                    </label>
+                    <select
+                      value={item.scale}
+                      onChange={(e) =>
+                        handleScaleChange(item, e.target.value as DevelopmentScale)
+                      }
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                    >
+                      <option value="focus">1ª · Foco principal</option>
+                      <option value="queue">2ª · En cola</option>
+                      <option value="parking">3ª · Estacionamiento</option>
+                      <option value="done">✅ Terminado</option>
+                    </select>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        {isExpanded ? "Ocultar" : "Acciones"}
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="Eliminar"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expanded workspace: Where I left off + Checklist + Reminders */}
+                {isExpanded && (
+                  <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-xs font-semibold text-slate-700">
+                          Dónde quedé (para retomar en 10 segundos)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={item.whereILeftOff}
+                          onChange={(e) =>
+                            updateItem(item.id, (i) => ({ ...i, whereILeftOff: e.target.value }))
+                          }
+                          placeholder="Ej: Ya funciona el login, falta probar en celular..."
+                          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-slate-400"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Acciones (suben el % automáticamente)
+                          </span>
+                          <span className="text-[11px] font-semibold text-indigo-600">
+                            {item.actions.filter((a) => a.done).length}/{item.actions.length}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {item.actions.map((act) => (
+                            <div
+                              key={act.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleToggleAction(item, act.id)}
+                                className="flex flex-1 items-center gap-2 text-left text-xs"
+                              >
+                                <span
+                                  className={cn(
+                                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                                    act.done
+                                      ? "border-emerald-500 bg-emerald-500 text-white"
+                                      : "border-slate-300 bg-white"
+                                  )}
+                                >
+                                  {act.done && <Check className="h-3 w-3" />}
+                                </span>
+                                <span className={cn(act.done && "text-slate-400 line-through")}>
+                                  {act.title}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAction(item, act.id)}
+                                className="text-slate-400 hover:text-rose-600"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-2 flex gap-2">
+                          <input
+                            type="text"
+                            value={newActionText[item.id] || ""}
+                            onChange={(e) =>
+                              setNewActionText((p) => ({ ...p, [item.id]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleAddAction(item);
+                              }
+                            }}
+                            placeholder="Ej: Grabar video demo de 1 min..."
+                            className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-slate-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAddAction(item)}
+                            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                          >
+                            Agregar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Reminders + Potential */}
+                    <div className="space-y-3">
+                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                        <div className="mb-2 flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-700">Potencial del proyecto</span>
+                          <span className="font-bold text-indigo-700">
+                            Score: {getPriorityScore(item)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                          <div className="rounded-lg bg-white p-2">
+                            <p className="text-slate-500">Comercial</p>
+                            <p className="font-bold text-amber-600">★ {item.potentialScore}/5</p>
+                          </div>
+                          <div className="rounded-lg bg-white p-2">
+                            <p className="text-slate-500">Interna</p>
+                            <p className="font-bold text-indigo-600">★ {item.internalScore}/5</p>
+                          </div>
+                          <div className="rounded-lg bg-white p-2">
+                            <p className="text-slate-500">Facilidad</p>
+                            <p className="font-bold text-emerald-600">★ {item.easeScore}/5</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          Recordatorios
+                        </span>
+                        <div className="space-y-1.5">
+                          {item.reminders.map((rem) => (
+                            <div
+                              key={rem.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5 text-xs"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleToggleReminder(item, rem.id)}
+                                className="flex flex-1 items-center gap-2 text-left"
+                              >
+                                <CheckCircle2
+                                  className={cn(
+                                    "h-4 w-4 shrink-0",
+                                    rem.done ? "text-emerald-600" : "text-amber-500"
+                                  )}
+                                />
+                                <span className={cn(rem.done && "line-through text-slate-400")}>
+                                  <strong>{rem.date}</strong> · {rem.note}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveReminder(item, rem.id)}
+                                className="text-slate-400 hover:text-rose-600"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr_auto]">
+                          <input
+                            type="date"
+                            value={newReminderDate[item.id] || ""}
+                            onChange={(e) =>
+                              setNewReminderDate((p) => ({ ...p, [item.id]: e.target.value }))
+                            }
+                            className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                          />
+                          <input
+                            type="text"
+                            value={newReminderNote[item.id] || ""}
+                            onChange={(e) =>
+                              setNewReminderNote((p) => ({ ...p, [item.id]: e.target.value }))
+                            }
+                            placeholder="Ej: Revisar si avanzo 15 min..."
+                            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAddReminder(item)}
+                            className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+                          >
+                            Agendar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Create / Edit Modal */}
+      {formOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">
+                {form.id ? "Editar desarrollo" : "Nuevo desarrollo"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setFormOpen(false)}
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveForm} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-700">Nombre *</label>
+                  <input
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="Ej: LocalRank CRM, App de ferias..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-700">De qué se trata</label>
+                  <textarea
+                    rows={2}
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    placeholder="Resumen corto para recordarlo aunque pasen meses..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">Escala</label>
+                  <select
+                    value={form.scale}
+                    onChange={(e) =>
+                      setForm({ ...form, scale: e.target.value as DevelopmentScale })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  >
+                    <option value="focus">1ª · Foco principal</option>
+                    <option value="queue">2ª · En cola</option>
+                    <option value="parking">3ª · Estacionamiento</option>
+                    <option value="done">✅ Terminado</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">Tipo</label>
+                  <select
+                    value={form.kind}
+                    onChange={(e) =>
+                      setForm({ ...form, kind: e.target.value as DevelopmentKind })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  >
+                    <option value="internal">🛠️ Herramienta interna</option>
+                    <option value="commercial">💰 Para comercializar</option>
+                    <option value="both">🚀 Ambos (interna + vender)</option>
+                  </select>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-700">Categoría</label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          category: inferCategoryLocal({
+                            name: form.name,
+                            description: form.description,
+                            tags: parseList(form.tags),
+                            tools: parseList(form.tools),
+                          }),
+                        })
+                      }
+                      className="text-[11px] font-medium text-indigo-600 hover:underline"
+                    >
+                      Auto-detectar
+                    </button>
+                  </div>
+                  <input
+                    list="dev-categories"
+                    value={form.category}
+                    onChange={(e) => setForm({ ...form, category: e.target.value })}
+                    placeholder="Ej: CRM & Ventas"
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <datalist id="dev-categories">
+                    {SUGGESTED_CATEGORIES.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">
+                    Etiquetas (separadas por coma)
+                  </label>
+                  <input
+                    value={form.tags}
+                    onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                    placeholder="crm, ia, ferias"
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">Web / Enlace</label>
+                  <input
+                    value={form.webUrl}
+                    onChange={(e) => setForm({ ...form, webUrl: e.target.value })}
+                    placeholder="https://..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">GitHub</label>
+                  <input
+                    value={form.githubUrl}
+                    onChange={(e) => setForm({ ...form, githubUrl: e.target.value })}
+                    placeholder="https://github.com/..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Programas / accesos donde vive (separados por coma)
+                  </label>
+                  <input
+                    value={form.tools}
+                    onChange={(e) => setForm({ ...form, tools: e.target.value })}
+                    placeholder="Vercel, Supabase, Composio, Stripe"
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    🔒 Solo guarda nombres o enlaces. Nunca pongas contraseñas aquí (para eso está la Bóveda).
+                  </p>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Dónde quedé
+                  </label>
+                  <input
+                    value={form.whereILeftOff}
+                    onChange={(e) => setForm({ ...form, whereILeftOff: e.target.value })}
+                    placeholder="Una línea corta para retomar rápido..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
+                <StarPicker
+                  label="Potencial comercial"
+                  value={form.potentialScore}
+                  onChange={(n) => setForm({ ...form, potentialScore: n })}
+                />
+                <StarPicker
+                  label="Utilidad interna"
+                  value={form.internalScore}
+                  onChange={(n) => setForm({ ...form, internalScore: n })}
+                />
+                <StarPicker
+                  label="Facilidad terminar"
+                  value={form.easeScore}
+                  onChange={(n) => setForm({ ...form, easeScore: n })}
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+                <span className="font-medium text-slate-800">Mostrar en el Dashboard (Radar de Foco)</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={form.showOnDashboard}
+                  onClick={() => setForm({ ...form, showOnDashboard: !form.showOnDashboard })}
+                  className={cn(
+                    "relative h-5 w-9 rounded-full transition-colors",
+                    form.showOnDashboard ? "bg-emerald-500" : "bg-slate-300"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform",
+                      form.showOnDashboard ? "left-4" : "left-0.5"
+                    )}
+                  />
+                </button>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setFormOpen(false)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  {form.id ? "Guardar cambios" : "Crear desarrollo"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Gentle Finish-Before-Starting Pause Modal */}
+      {pauseGate?.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  ✋ Pausa rápida antes de abrir otro frente
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  {pauseGate.reason}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 rounded-xl bg-orange-50 p-3 text-xs text-orange-900">
+              <p className="font-semibold">
+                {pauseGate.candidateProject.name} · {getDevelopmentProgress(pauseGate.candidateProject)}%
+              </p>
+              <p className="mt-0.5 text-orange-700">
+                Siguiente paso:{" "}
+                {getNextAction(pauseGate.candidateProject)?.title ||
+                  pauseGate.candidateProject.whereILeftOff ||
+                  "Revisar el último paso pendiente."}
+              </p>
+            </div>
+
+            <div className="mt-4 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setExpandedId(pauseGate.candidateProject.id);
+                  setScaleFilter("focus");
+                  setPauseGate(null);
+                  showToast(`Enfocado en "${pauseGate.candidateProject.name}"`);
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-orange-600"
+              >
+                <Flame className="h-4 w-4" />
+                Avanzar 15 min en «{pauseGate.candidateProject.name}»
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = pauseGate.candidateProject.id;
+                  updateItem(id, (i) => ({ ...i, scale: "parking", showOnDashboard: false }));
+                  const intent = pauseGate.intent;
+                  const promoteId = pauseGate.promoteId;
+                  setPauseGate(null);
+                  if (intent === "promote" && promoteId) {
+                    updateItem(promoteId, (i) => ({ ...i, scale: "focus", showOnDashboard: true }));
+                  } else {
+                    openCreateModal("focus", true);
+                  }
+                  showToast("Anterior pausado en Estacionamiento");
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <PauseCircle className="h-4 w-4 text-slate-500" />
+                Pausar el anterior y abrir espacio
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPauseGate(null);
+                  openCreateModal("parking", true);
+                }}
+                className="w-full rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              >
+                Guardar la idea nueva en Estacionamiento (sin distraerme)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const intent = pauseGate.intent;
+                  const promoteId = pauseGate.promoteId;
+                  setPauseGate(null);
+                  if (intent === "promote" && promoteId) {
+                    const target = items.find((x) => x.id === promoteId);
+                    if (target) handleScaleChange(target, "focus", true);
+                  } else {
+                    openCreateModal("focus", true);
+                  }
+                }}
+                className="w-full rounded-xl px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100"
+              >
+                Empezar igual
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -27,6 +27,7 @@ import {
   HelpCircle,
   History,
   Kanban,
+  Layers,
   LayoutDashboard,
   Link2,
   Linkedin,
@@ -110,6 +111,7 @@ const NAV_CATEGORIES: NavCategory[] = [
     { href: "/ai-quoter", label: "Cotizador IA", icon: FileText },
   ]},
   { label: "Operación", items: [
+    { href: "/developments", label: "Desarrollos", icon: Layers },
     { href: "/projects", label: "Proyectos", icon: FolderKanban },
     { href: "/checklists", label: "Checklists", icon: CircleCheckBig },
     { href: "/reminders", label: "Recordatorios", icon: Clock },

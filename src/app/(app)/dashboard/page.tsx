@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { loadFromStorage } from "@/lib/local-storage";
+import { FocusRadarWidget } from "@/components/focus-radar-widget";
 
 type Contact = {
   id: string;
@@ -403,6 +404,9 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Radar de Foco (TDAH / Desarrollos) */}
+        <FocusRadarWidget />
 
         {/* KPI Grid */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
