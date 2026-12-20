@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { sanitizeComposioError } from "@/lib/composio";
-import { fetchCalendarEvents, fetchGmailInbox } from "@/lib/composio-google";
+import { fetchCalendarEvents, fetchGmailPage } from "@/lib/composio-google";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,7 +12,11 @@ export const maxDuration = 60;
  * No se usa COMPOSIO_API_KEY del servidor: esta ruta no tiene sesión y devolvería correos privados a cualquiera.
  */
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("gmail_inbox"), max: z.number().int().min(1).max(50).optional() }),
+  z.object({
+    action: z.literal("gmail_inbox"),
+    size: z.number().int().min(1).max(10).optional(),
+    pageToken: z.string().max(500).optional(),
+  }),
   z.object({
     action: z.literal("calendar_events"),
     daysAhead: z.number().int().min(1).max(60).optional(),
@@ -35,8 +39,8 @@ export async function POST(req: NextRequest) {
   try {
     const p = parsed.data;
     if (p.action === "gmail_inbox") {
-      const messages = await fetchGmailInbox(apiKey, p.max ?? 20);
-      return NextResponse.json({ ok: true, messages });
+      const page = await fetchGmailPage(apiKey, { size: p.size, pageToken: p.pageToken });
+      return NextResponse.json({ ok: true, ...page });
     }
     const now = Date.now();
     const events = await fetchCalendarEvents(

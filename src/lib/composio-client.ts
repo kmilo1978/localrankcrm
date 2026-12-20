@@ -52,13 +52,23 @@ export function composioHeaders(): Record<string, string> {
 export async function composioPost<T = Record<string, unknown>>(
   url: string,
   body: Record<string, unknown>
-): Promise<T & { ok: boolean; error?: string; needsKey?: boolean }> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...composioHeaders() },
-    body: JSON.stringify(body),
-  });
-  return (await res.json()) as T & { ok: boolean; error?: string; needsKey?: boolean };
+): Promise<T & { ok: boolean; error?: string; needsKey?: boolean; transient?: boolean }> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...composioHeaders() },
+      body: JSON.stringify(body),
+    });
+    try {
+      return (await res.json()) as T & { ok: boolean; error?: string; needsKey?: boolean };
+    } catch {
+      // Vercel devuelve HTML (timeout/502) en vez de JSON
+      return { ok: false, error: `El servidor tardó demasiado o falló (HTTP ${res.status}).` } as T & { ok: boolean; error?: string };
+    }
+  } catch {
+    // Red caída o navegación en curso: no es un fallo real, no debe frenar los reintentos
+    return { ok: false, transient: true, error: "Sin conexión con el servidor." } as T & { ok: boolean; error?: string; transient?: boolean };
+  }
 }
 
 // ───────────── Estado de la sincronización ─────────────
@@ -159,19 +169,43 @@ export function mergeGmailIntoConversations(
   return { conversations: result, added };
 }
 
-export async function syncGmailToInbox(): Promise<{ ok: boolean; added: number; error?: string; needsKey?: boolean }> {
-  const data = await composioPost<{ messages?: GmailMessage[] }>("/api/composio/sync", { action: "gmail_inbox", max: 20 });
-  if (!data.ok) {
-    patchSyncMeta({ gmailError: data.error || "Error", gmailFailAt: new Date().toISOString() });
-    return { ok: false, added: 0, error: data.error, needsKey: data.needsKey };
-  }
-  const messages = data.messages || [];
-  const existing = loadFromStorage<SupportConversation[]>("inbox_conversations", []);
-  const { conversations, added } = mergeGmailIntoConversations(existing, messages);
-  if (added > 0) saveToStorage("inbox_conversations", conversations);
+const GMAIL_MAX_MESSAGES = 20;
+const GMAIL_MAX_PAGES = 4;
 
+/** Trae el correo página por página y lo va guardando en la Bandeja a medida que llega. */
+export async function syncGmailToInbox(): Promise<{ ok: boolean; added: number; error?: string; needsKey?: boolean }> {
+  let pageToken: string | undefined;
+  let size = 10;
+  let fetched = 0;
+  let added = 0;
+  let email = "";
+
+  for (let page = 0; page < GMAIL_MAX_PAGES && fetched < GMAIL_MAX_MESSAGES; page++) {
+    const data = await composioPost<{ messages?: GmailMessage[]; nextPageToken?: string; size?: number }>(
+      "/api/composio/sync",
+      { action: "gmail_inbox", size, ...(pageToken ? { pageToken } : {}) }
+    );
+    if (!data.ok) {
+      if (fetched > 0) break; // ya llegó parte del correo; el error se reintenta en la próxima vuelta
+      if (!data.transient) patchSyncMeta({ gmailError: data.error || "Error", gmailFailAt: new Date().toISOString() });
+      return { ok: false, added: 0, error: data.error, needsKey: data.needsKey };
+    }
+    const messages = data.messages || [];
+    fetched += messages.length;
+    size = data.size || size;
+    email = email || messages[0]?.to?.match(/[\w.+-]+@[\w.-]+/)?.[0] || "";
+    const existing = loadFromStorage<SupportConversation[]>("inbox_conversations", []);
+    const merged = mergeGmailIntoConversations(existing, messages);
+    if (merged.added > 0) {
+      saveToStorage("inbox_conversations", merged.conversations);
+      added += merged.added;
+    }
+    pageToken = data.nextPageToken;
+    if (!pageToken) break;
+  }
+
+  email = email || loadSyncMeta().gmailEmail || "Gmail";
   // Marca el canal Correo como conectado
-  const email = messages[0]?.to?.match(/[\w.+-]+@[\w.-]+/)?.[0] || loadSyncMeta().gmailEmail || "Gmail";
   const channels = loadFromStorage<Array<{ id: string; type: string; label: string; connected: boolean; account: string }>>("inbox_channels", []);
   if (channels.length > 0) {
     const has = channels.some((c) => c.type === "email");
@@ -264,7 +298,7 @@ export function buildMeetingReminders(
 export async function syncCalendar(): Promise<{ ok: boolean; count: number; error?: string; needsKey?: boolean }> {
   const data = await composioPost<{ events?: GoogleEvent[] }>("/api/composio/sync", { action: "calendar_events", daysAhead: 14 });
   if (!data.ok) {
-    patchSyncMeta({ calendarError: data.error || "Error", calendarFailAt: new Date().toISOString() });
+    if (!data.transient) patchSyncMeta({ calendarError: data.error || "Error", calendarFailAt: new Date().toISOString() });
     return { ok: false, count: 0, error: data.error, needsKey: data.needsKey };
   }
   const events = data.events || [];

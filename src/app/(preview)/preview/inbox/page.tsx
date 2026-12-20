@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   RefreshCw,
   Activity,
@@ -38,7 +39,7 @@ import {
 } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { loadTags, type CrmTag } from "@/lib/tags";
-import { syncGmailToInbox } from "@/lib/composio-client";
+import { getSavedComposioKey, loadSyncMeta, syncGmailToInbox } from "@/lib/composio-client";
 import { callAI } from "@/lib/ai-client";
 import {
   appendAuditLog,
@@ -274,6 +275,9 @@ export default function InboxPreviewPage() {
   const [newAttr, setNewAttr] = useState({ key: "", value: "" });
   const [toast, setToast] = useState("");
   const [syncingGmail, setSyncingGmail] = useState(false);
+  const [gmailBanner, setGmailBanner] = useState<{ kind: "nokey" | "error"; text: string } | null>(null);
+  const pathname = usePathname() || "";
+  const settingsHref = pathname.startsWith("/preview") ? "/preview/settings/integrations" : "/settings/integrations";
 
   // CSAT manual feedback simulation on resolved chat
   const [csatDraftRating, setCsatDraftRating] = useState(5);
@@ -342,6 +346,29 @@ export default function InboxPreviewPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [active, conversations.length]);
+
+  useEffect(() => {
+    const compute = () => {
+      const meta = loadSyncMeta();
+      if (!getSavedComposioKey()) {
+        setGmailBanner({
+          kind: "nokey",
+          text: "Para ver tus correos aquí, guarda tu API key de Composio en Ajustes → Conectores (pega la clave y pulsa «Validar con Composio»).",
+        });
+      } else if (meta.gmailError) {
+        setGmailBanner({ kind: "error", text: `No se pudo sincronizar Gmail: ${meta.gmailError}` });
+      } else {
+        setGmailBanner(null);
+      }
+    };
+    compute();
+    const onStorage = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (!key || key === "composio_sync_meta" || key === "crm_integrations") compute();
+    };
+    window.addEventListener("localrank-storage", onStorage);
+    return () => window.removeEventListener("localrank-storage", onStorage);
+  }, []);
 
   function notify(msg: string) {
     setToast(msg);
@@ -814,6 +841,21 @@ export default function InboxPreviewPage() {
               </button>
             </div>
           </div>
+
+          {gmailBanner && (
+            <div className="flex items-start gap-2 border-b bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+              <span className="min-w-0 flex-1 break-words">📧 {gmailBanner.text}</span>
+              {gmailBanner.kind === "nokey" ? (
+                <Link href={settingsHref} className="shrink-0 font-semibold underline">
+                  Configurar
+                </Link>
+              ) : (
+                <button onClick={() => void syncGmail()} disabled={syncingGmail} className="shrink-0 font-semibold underline disabled:opacity-50">
+                  Reintentar
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Tabs de estado */}
           <div className="flex flex-wrap gap-1 border-b px-3 py-2">
