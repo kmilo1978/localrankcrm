@@ -10,6 +10,7 @@ import { PwaProvider } from "@/components/pwa-provider";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { BiometricLockGate } from "@/components/biometric-lock";
 import { MeetingReminderPopup } from "@/components/meeting-reminder-popup";
+import { ReminderPopup } from "@/components/reminder-popup";
 
 export default function PreviewLayout({
   children,
@@ -27,6 +28,7 @@ export default function PreviewLayout({
       <UndoToast />
       <BiometricLockGate />
       <MeetingReminderPopup />
+      <ReminderPopup />
     </div>
   );
 }
