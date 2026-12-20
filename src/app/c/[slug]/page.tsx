@@ -12,6 +12,7 @@ import {
   MessageCircle,
   Phone,
   QrCode,
+  ScanLine,
   Share2,
   UserPlus,
   Wifi,
@@ -30,6 +31,7 @@ import {
 import { QrCodeView } from "@/components/qr-code-view";
 import { PhoneCodeInput } from "@/components/phone-code-input";
 import { SocialIconRow } from "@/components/social-icon-row";
+import { UnifiedScannerModal } from "@/components/unified-scanner-modal";
 
 function initialsOf(name: string): string {
   return name
@@ -65,6 +67,7 @@ export default function PublicDigitalCardPage() {
   const [showQr, setShowQr] = useState(true);
   const [qrOverlayOpen, setQrOverlayOpen] = useState(false);
   const [offlineQr, setOfflineQr] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -716,6 +719,14 @@ export default function PublicDigitalCardPage() {
           </button>
           <button
             type="button"
+            onClick={() => setScannerOpen(true)}
+            className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold text-slate-800 active:bg-slate-100"
+          >
+            <ScanLine className="h-5 w-5" style={{ color: accent }} />
+            <span>Escanear</span>
+          </button>
+          <button
+            type="button"
             onClick={handleDownloadVCard}
             className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold text-slate-800 active:bg-slate-100"
           >
@@ -821,6 +832,11 @@ export default function PublicDigitalCardPage() {
           </div>
         </div>
       )}
+
+      <UnifiedScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+      />
     </div>
   );
 }
