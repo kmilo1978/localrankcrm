@@ -4,6 +4,7 @@ import { Check, ExternalLink, Key, Link2, Plus, Shield, Zap } from "lucide-react
 import { loadFromStorage, saveToStorage } from "@/lib/local-storage";
 import { LetyIntegrationCard } from "@/components/settings/lety-integration-card";
 import { ComposioIntegrationCard } from "@/components/settings/composio-integration-card";
+import { MonidIntegrationCard } from "@/components/settings/monid-integration-card";
 
 type IntegrationConfig = { id: string; platform: string; apiKey: string; connected: boolean; connectedAt: string };
 
@@ -81,22 +82,43 @@ export default function IntegrationsPage() {
   const [saved, setSaved] = useState<string | null>(null);
   const [showKey, setShowKey] = useState<string | null>(null);
 
-  useEffect(() => { setIntegrations(loadFromStorage("crm_integrations", DEFAULT)); }, []);
-  function save(u: IntegrationConfig[]) { setIntegrations(u); saveToStorage("crm_integrations", u); }
+  // Siempre se parte de lo guardado: otras tarjetas (Composio) escriben en la misma clave y
+  // guardar desde un estado viejo borraría su API key.
+  useEffect(() => {
+    const reload = () => setIntegrations(loadFromStorage("crm_integrations", DEFAULT));
+    reload();
+    const onStorage = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (!key || key === "crm_integrations") reload();
+    };
+    window.addEventListener("localrank-storage", onStorage);
+    return () => window.removeEventListener("localrank-storage", onStorage);
+  }, []);
+
+  function mutate(fn: (list: IntegrationConfig[]) => IntegrationConfig[]) {
+    const next = fn(loadFromStorage<IntegrationConfig[]>("crm_integrations", DEFAULT));
+    setIntegrations(next);
+    saveToStorage("crm_integrations", next);
+  }
 
   function connect(platformId: string) {
-    const int = integrations.find((i) => i.platform === platformId);
+    const int = loadFromStorage<IntegrationConfig[]>("crm_integrations", DEFAULT).find((i) => i.platform === platformId);
     if (!int?.apiKey.trim()) return;
-    save(integrations.map((i) => i.platform === platformId ? { ...i, connected: true, connectedAt: new Date().toLocaleString("es") } : i));
+    mutate((list) => list.map((i) => i.platform === platformId ? { ...i, connected: true, connectedAt: new Date().toLocaleString("es") } : i));
     setSaved(platformId); setTimeout(() => setSaved(null), 2000);
   }
 
   function disconnect(platformId: string) {
-    save(integrations.map((i) => i.platform === platformId ? { ...i, connected: false, apiKey: "", connectedAt: "" } : i));
+    mutate((list) => list.map((i) => i.platform === platformId ? { ...i, connected: false, apiKey: "", connectedAt: "" } : i));
   }
 
   function updateKey(platformId: string, key: string) {
-    save(integrations.map((i) => i.platform === platformId ? { ...i, apiKey: key } : i));
+    mutate((list) => {
+      const exists = list.some((i) => i.platform === platformId);
+      return exists
+        ? list.map((i) => i.platform === platformId ? { ...i, apiKey: key } : i)
+        : [...list, { id: `int_${platformId}`, platform: platformId, apiKey: key, connected: false, connectedAt: "" }];
+    });
   }
 
   return (
@@ -111,6 +133,9 @@ export default function IntegrationsPage() {
 
       {/* Composio real SDK integration */}
       <ComposioIntegrationCard />
+
+      {/* Monid: fuentes de datos para Prospección */}
+      <MonidIntegrationCard />
 
       {/* Recommendation banner */}
       <div className="rounded-lg border border-violet-200 bg-violet-50 p-4">
