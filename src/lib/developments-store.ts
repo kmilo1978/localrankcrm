@@ -50,6 +50,7 @@ export interface DevelopmentItem {
   whereILeftOff: string;
   actions: DevelopmentAction[];
   reminders: DevelopmentReminder[];
+  manualProgress?: number; // % de desarrollo manual cuando no hay checklist
   potentialScore: number; // 1..5 comercial
   internalScore: number; // 1..5 utilidad interna
   easeScore: number; // 1..5 facilidad de terminar
@@ -175,7 +176,9 @@ export function saveDevelopments(items: DevelopmentItem[]): void {
 
 export function getDevelopmentProgress(item: DevelopmentItem): number {
   if (item.scale === "done") return 100;
-  if (!item.actions || item.actions.length === 0) return 0;
+  if (!item.actions || item.actions.length === 0) {
+    return Math.max(0, Math.min(100, Math.round(item.manualProgress ?? 0)));
+  }
   const doneCount = item.actions.filter((a) => a.done).length;
   return Math.round((doneCount / item.actions.length) * 100);
 }

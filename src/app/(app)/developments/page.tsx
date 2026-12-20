@@ -76,6 +76,7 @@ interface FormState {
   potentialScore: number;
   internalScore: number;
   easeScore: number;
+  manualProgress: number;
   mood: string;
 }
 
@@ -105,6 +106,7 @@ const EMPTY_FORM: FormState = {
   potentialScore: 3,
   internalScore: 3,
   easeScore: 3,
+  manualProgress: 0,
   mood: "motivado",
 };
 
@@ -400,6 +402,7 @@ export default function DevelopmentsPage() {
       potentialScore: item.potentialScore,
       internalScore: item.internalScore,
       easeScore: item.easeScore,
+      manualProgress: item.manualProgress ?? getDevelopmentProgress(item),
       mood: item.mood || "motivado",
     });
     setFormOpen(true);
@@ -442,6 +445,7 @@ export default function DevelopmentsPage() {
               potentialScore: form.potentialScore,
               internalScore: form.internalScore,
               easeScore: form.easeScore,
+              manualProgress: form.manualProgress,
               mood: form.mood,
               lastTouchedAt: now,
               updatedAt: now,
@@ -468,6 +472,7 @@ export default function DevelopmentsPage() {
         potentialScore: form.potentialScore,
         internalScore: form.internalScore,
         easeScore: form.easeScore,
+        manualProgress: form.manualProgress,
         mood: form.mood,
       });
       commit([created, ...items]);
@@ -2023,6 +2028,31 @@ export default function DevelopmentsPage() {
                     ))}
                   </div>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <label className="font-semibold text-slate-700">
+                    % de desarrollo aproximado
+                  </label>
+                  <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-bold text-indigo-800">
+                    {form.manualProgress}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={form.manualProgress}
+                  onChange={(e) =>
+                    setForm({ ...form, manualProgress: Number(e.target.value) })
+                  }
+                  className="h-2 w-full cursor-pointer accent-indigo-400"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Se usa mientras no tengas checklist. Cuando agregues acciones, el % se calcula solo.
+                </p>
               </div>
 
               <div className="grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
