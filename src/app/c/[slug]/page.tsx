@@ -231,7 +231,7 @@ export default function PublicDigitalCardPage() {
         ? { backgroundColor: "#0f172a" }
         : { backgroundColor: "#ffffff" };
 
-  const headerTextLight = isGradient || isBrand || isDark;
+  const headerTextLight = isGradient || isBrand || isDark || Boolean(card.bannerUrl);
 
   const socials = [
     { key: "instagram", label: "Instagram", url: card.socialLinks?.instagram },
@@ -298,8 +298,19 @@ export default function PublicDigitalCardPage() {
       style={wrapperStyle}
     >
       <div className="mx-auto w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-xl border border-slate-200">
-        {/* Top Hero */}
-        <div className="px-6 pb-6 pt-8 text-center" style={headerStyle}>
+        {/* Top Hero (with optional cover banner like Lynqu) */}
+        <div
+          className="relative px-6 pb-6 pt-8 text-center"
+          style={
+            card.bannerUrl
+              ? {
+                  backgroundImage: `linear-gradient(to bottom, rgba(15,23,42,0.2), rgba(15,23,42,0.72)), url(${card.bannerUrl})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }
+              : headerStyle
+          }
+        >
           {card.logoUrl && (
             <img
               src={card.logoUrl}

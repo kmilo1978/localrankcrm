@@ -44,6 +44,7 @@ export async function GET(
       buttonShape: card.buttonShape,
       fontStyle: card.fontStyle,
       backgroundUrl: card.backgroundUrl,
+      bannerUrl: card.bannerUrl,
       youtubeUrl: card.youtubeUrl,
       mapsUrl: card.mapsUrl,
       embedTitle: card.embedTitle,

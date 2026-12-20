@@ -35,7 +35,7 @@ export function DigitalCardPreviewModal({
         ? { backgroundColor: "#0f172a" }
         : { backgroundColor: "#ffffff" };
 
-  const headerTextLight = isGradient || isBrand || isDark;
+  const headerTextLight = isGradient || isBrand || isDark || Boolean(card.bannerUrl);
   const waDigits = normalizePhoneDigits(card.whatsapp || card.phone);
 
   const fontClass =
@@ -130,7 +130,18 @@ export function DigitalCardPreviewModal({
         >
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg">
             {/* Hero */}
-            <div className="px-5 pb-5 pt-7 text-center" style={headerStyle}>
+            <div
+              className="px-5 pb-5 pt-7 text-center"
+              style={
+                card.bannerUrl
+                  ? {
+                      backgroundImage: `linear-gradient(to bottom, rgba(15,23,42,0.2), rgba(15,23,42,0.72)), url(${card.bannerUrl})`,
+                      backgroundSize: "cover",
+                      backgroundPosition: "center",
+                    }
+                  : headerStyle
+              }
+            >
               {card.logoUrl && (
                 <img
                   src={card.logoUrl}

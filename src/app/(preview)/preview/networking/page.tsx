@@ -13,6 +13,8 @@ import {
   ImagePlus,
   Plus,
   QrCode,
+  ScanLine,
+  Share2,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -53,6 +55,8 @@ import {
 } from "@/lib/networking-store";
 import { QrCodeView } from "@/components/qr-code-view";
 import { DigitalCardPreviewModal } from "@/components/digital-card-preview";
+import { ShareCardModal } from "@/components/share-card-modal";
+import { UnifiedScannerModal } from "@/components/unified-scanner-modal";
 import { PhoneCodeInput } from "@/components/phone-code-input";
 import { QrScannerModal } from "@/components/qr-scanner-modal";
 
@@ -97,6 +101,8 @@ export default function NetworkingPage() {
   const [showQrScanner, setShowQrScanner] = useState(false);
   const [origin, setOrigin] = useState("");
   const [previewCardId, setPreviewCardId] = useState<string | null>(null);
+  const [shareCardId, setShareCardId] = useState<string | null>(null);
+  const [showUnifiedScanner, setShowUnifiedScanner] = useState(false);
   const [servicesDraft, setServicesDraft] = useState("");
   const [cardTagsDraft, setCardTagsDraft] = useState("");
   const [cardTagFilter, setCardTagFilter] = useState("all");
@@ -607,6 +613,13 @@ export default function NetworkingPage() {
             </button>
             <button
               type="button"
+              onClick={() => setShowUnifiedScanner(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <ScanLine className="h-3.5 w-3.5" /> Escáner 3-en-1
+            </button>
+            <button
+              type="button"
               onClick={() => setShowQrScanner(true)}
               className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
             >
@@ -788,6 +801,13 @@ export default function NetworkingPage() {
                         className="inline-flex items-center gap-1 rounded border border-brand/40 bg-brand/5 px-2 py-1 text-[11px] font-semibold text-brand hover:bg-brand/10"
                       >
                         <Eye className="h-3 w-3" /> Vista previa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShareCardId(card.id)}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        <Share2 className="h-3 w-3" /> Compartir
                       </button>
                       <button
                         type="button"
@@ -1346,6 +1366,38 @@ export default function NetworkingPage() {
                           className="text-xs text-red-600 hover:underline"
                         >
                           Quitar fondo
+                        </button>
+                      )}
+                      <label className="cursor-pointer rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent">
+                        Subir portada superior (opcional)
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            if (file.size > 1_200_000) {
+                              notify("Usa una imagen más liviana (máx. 1.2 MB)");
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === "string") {
+                                patchCard(selectedCard.id, { bannerUrl: reader.result });
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                      {selectedCard.bannerUrl && (
+                        <button
+                          type="button"
+                          onClick={() => patchCard(selectedCard.id, { bannerUrl: "" })}
+                          className="text-xs text-red-600 hover:underline"
+                        >
+                          Quitar portada
                         </button>
                       )}
                     </div>
@@ -2279,6 +2331,26 @@ export default function NetworkingPage() {
           />
         ) : null;
       })()}
+
+      {shareCardId && (() => {
+        const cardToShare = cards.find((c) => c.id === shareCardId);
+        return cardToShare ? (
+          <ShareCardModal
+            card={cardToShare}
+            publicUrl={buildCardUrl(cardToShare.slug, origin)}
+            onClose={() => setShareCardId(null)}
+          />
+        ) : null;
+      })()}
+
+      <UnifiedScannerModal
+        open={showUnifiedScanner}
+        onClose={() => setShowUnifiedScanner(false)}
+        onSaved={(name) => {
+          setCaptures(loadNetworkingCaptures());
+          notify(`"${name}" guardado en Contactos, Pipeline y Tareas`);
+        }}
+      />
     </div>
   );
 }

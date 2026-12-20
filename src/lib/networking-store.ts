@@ -32,6 +32,7 @@ export type DigitalCard = {
   buttonShape?: CardButtonShape;
   fontStyle?: CardFontStyle;
   backgroundUrl?: string;
+  bannerUrl?: string;
   youtubeUrl?: string;
   mapsUrl?: string;
   embedTitle?: string;
