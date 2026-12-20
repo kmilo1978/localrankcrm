@@ -98,6 +98,7 @@ const NAV_CATEGORIES: NavCategory[] = [
   ]},
   { label: "Conversaciones", items: [
     { href: "/inbox", label: "Bandeja Unificada", icon: MessageSquare, badge: true },
+    { href: "/calendar", label: "Calendario", icon: Calendar },
     { href: "/templates", label: "Plantillas", icon: Send },
     { href: "/support-settings", label: "SLA & CSAT", icon: ShieldCheck },
     { href: "/meeting-reminders", label: "Meeting Reminders", icon: Bell },
@@ -132,7 +133,7 @@ const NAV_CATEGORIES: NavCategory[] = [
 ];
 
 // Flat list for customization
-const ALL_NAV = NAV_CATEGORIES.flatMap(c => c.items);
+const ALL_NAV = NAV_CATEGORIES.flatMap(c => c.items).filter((it, i, arr) => arr.findIndex(x => x.href === it.href) === i);
 const DEFAULT_MAIN_HREFS = ["/dashboard", "/radar", "/lead-finder", "/cold-contacts", "/contacts", "/pipeline", "/inbox", "/tasks", "/ai-quoter", "/analytics"];
 
 export function AppNav({

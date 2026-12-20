@@ -21,6 +21,7 @@ import {
   Mail,
   MessageSquare,
   PanelRight,
+  CalendarDays,
   Paperclip,
   Phone,
   Plus,
@@ -40,6 +41,7 @@ import {
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { loadTags, type CrmTag } from "@/lib/tags";
 import { getSavedComposioKey, loadSyncMeta, syncGmailToInbox } from "@/lib/composio-client";
+import { InboxCalendarPanel } from "@/components/inbox-calendar-panel";
 import { callAI } from "@/lib/ai-client";
 import {
   appendAuditLog,
@@ -264,6 +266,7 @@ export default function InboxPreviewPage() {
 
   // Panels & popovers
   const [showDetails, setShowDetails] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [showSnooze, setShowSnooze] = useState(false);
   const [showConnect, setShowConnect] = useState(false);
   const [connectingChannel, setConnectingChannel] = useState<string | null>(null);
@@ -804,6 +807,15 @@ export default function InboxPreviewPage() {
               >
                 <Activity className="h-4 w-4" />
               </Link>
+              <button
+                onClick={() => setShowCalendar((v) => !v)}
+                className={`rounded p-1.5 ${showCalendar ? "bg-brand-tint text-brand" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                title="Calendario"
+                aria-label="Calendario"
+                aria-pressed={showCalendar}
+              >
+                <CalendarDays className="h-4 w-4" />
+              </button>
               <button
                 onClick={() => void syncGmail()}
                 disabled={syncingGmail}
@@ -1520,6 +1532,11 @@ export default function InboxPreviewPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Calendario incrustado */}
+        {showCalendar && (
+          <InboxCalendarPanel contactName={activeConvo?.contactName} onClose={() => setShowCalendar(false)} />
         )}
       </div>
 
