@@ -684,10 +684,10 @@ export default function DevelopmentsPage() {
   // Donut SVG math
   const donutTotal = Math.max(1, items.length);
   const donutSegments = [
-    { label: "Foco", value: stats.focus.length, color: "#f97316" },
-    { label: "En cola", value: stats.queue.length, color: "#3b82f6" },
-    { label: "Estacionamiento", value: stats.parking.length, color: "#94a3b8" },
-    { label: "Terminados", value: stats.done.length, color: "#10b981" },
+    { label: "Foco", value: stats.focus.length, color: "#f5b895" },
+    { label: "En cola", value: stats.queue.length, color: "#a8ccf0" },
+    { label: "Estacionamiento", value: stats.parking.length, color: "#d6dbe4" },
+    { label: "Terminados", value: stats.done.length, color: "#9cd6be" },
   ];
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
@@ -705,7 +705,7 @@ export default function DevelopmentsPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-100 text-orange-700 border border-orange-200/60">
               <Layers className="h-5 w-5" />
             </div>
             <div>
@@ -862,10 +862,10 @@ export default function DevelopmentsPage() {
               const y = 122 - ((item.potentialScore - 1) / 4) * 100;
               const color =
                 item.scale === "focus"
-                  ? "#f97316"
+                  ? "#f5b895"
                   : item.scale === "queue"
-                    ? "#3b82f6"
-                    : "#94a3b8";
+                    ? "#a8ccf0"
+                    : "#cbd5e1";
               return (
                 <g key={item.id}>
                   <circle cx={x} cy={y} r="7" fill={color} opacity="0.88">
@@ -902,7 +902,7 @@ export default function DevelopmentsPage() {
                   </div>
                   <div className="h-2 rounded-full bg-slate-100">
                     <div
-                      className="h-2 rounded-full bg-indigo-500"
+                      className="h-2 rounded-full bg-indigo-200"
                       style={{ width: `${Math.max(8, pct)}%` }}
                     />
                   </div>
@@ -1013,8 +1013,7 @@ export default function DevelopmentsPage() {
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                          SCALE_META[item.scale].bg,
-                          "text-white"
+                          SCALE_META[item.scale].bg
                         )}
                       >
                         {item.scale === "focus" && <Flame className="h-3 w-3" />}
@@ -1072,10 +1071,10 @@ export default function DevelopmentsPage() {
                           className={cn(
                             "h-full rounded-full transition-all duration-300",
                             progress === 100
-                              ? "bg-emerald-500"
+                              ? "bg-emerald-300"
                               : progress >= 70
-                                ? "bg-orange-500"
-                                : "bg-indigo-500"
+                                ? "bg-orange-300"
+                                : "bg-indigo-300"
                           )}
                           style={{ width: `${progress}%` }}
                         />
@@ -1166,7 +1165,7 @@ export default function DevelopmentsPage() {
                       <button
                         type="button"
                         onClick={() => startFocusTimer(item, 15)}
-                        className="rounded-lg bg-orange-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-orange-600"
+                        className="rounded-lg border border-orange-200 bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-800 hover:bg-orange-200/70"
                         title="Iniciar bloque de enfoque de 15 minutos"
                       >
                         ⏱ 15m

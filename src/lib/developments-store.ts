@@ -53,30 +53,30 @@ export const SCALE_META: Record<
     label: "1ª escala · Foco principal",
     shortLabel: "Foco",
     max: 3,
-    color: "text-orange-600",
-    bg: "bg-orange-500",
+    color: "text-orange-700",
+    bg: "bg-orange-100 text-orange-800 border border-orange-200/70",
     desc: "Lo que estás trabajando ahora mismo. Recomendado: máximo 3.",
   },
   queue: {
     label: "2ª escala · En cola",
     shortLabel: "En cola",
     max: 5,
-    color: "text-blue-600",
-    bg: "bg-blue-500",
+    color: "text-sky-700",
+    bg: "bg-sky-100 text-sky-800 border border-sky-200/70",
     desc: "Proyectos valiosos esperando su turno apenas cierres uno de foco.",
   },
   parking: {
     label: "3ª escala · Estacionamiento",
     shortLabel: "Estacionamiento",
     color: "text-slate-600",
-    bg: "bg-slate-400",
+    bg: "bg-slate-100 text-slate-600 border border-slate-200/70",
     desc: "Ideas futuras o pausadas para que no se olviden ni te distraigan hoy.",
   },
   done: {
     label: "Terminados",
     shortLabel: "Terminados",
-    color: "text-emerald-600",
-    bg: "bg-emerald-500",
+    color: "text-emerald-700",
+    bg: "bg-emerald-100 text-emerald-800 border border-emerald-200/70",
     desc: "Lo que ya cerraste y entregaste. ¡Celebra cada avance!",
   },
 };
@@ -171,14 +171,14 @@ export function getFreshnessStatus(item: DevelopmentItem): {
   textClass: string;
 } {
   if (item.scale === "done") {
-    return { level: "fresh", label: "Terminado", dotClass: "bg-emerald-500", textClass: "text-emerald-700" };
+    return { level: "fresh", label: "Terminado", dotClass: "bg-emerald-300", textClass: "text-emerald-700" };
   }
   const days = getDaysSinceTouched(item);
   if (days <= 3) {
     return {
       level: "fresh",
       label: days === 0 ? "Hoy" : `Hace ${days}d`,
-      dotClass: "bg-emerald-500",
+      dotClass: "bg-emerald-300",
       textClass: "text-emerald-700",
     };
   }
@@ -186,15 +186,15 @@ export function getFreshnessStatus(item: DevelopmentItem): {
     return {
       level: "cooling",
       label: `Hace ${days}d`,
-      dotClass: "bg-amber-400",
+      dotClass: "bg-amber-300",
       textClass: "text-amber-700",
     };
   }
   return {
     level: "stale",
     label: `Hace ${days}d`,
-    dotClass: "bg-rose-500",
-    textClass: "text-rose-700",
+    dotClass: "bg-rose-300",
+    textClass: "text-rose-600",
   };
 }
 

@@ -63,14 +63,14 @@ export function FocusRadarWidget() {
   };
 
   return (
-    <section className="rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/70 via-white to-amber-50/40 p-4 shadow-xs">
+    <section className="rounded-2xl border border-orange-100 bg-gradient-to-br from-orange-50/50 via-white to-sky-50/40 p-4 shadow-2xs">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-100 text-orange-700">
             <Flame className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Radar de Foco</h2>
+            <h2 className="text-sm font-bold text-slate-800">Radar de Foco</h2>
             <p className="text-[11px] text-slate-500">
               {pinned.length} desarrollo(s) activos en tu inicio · Termina antes de abrir otro frente
             </p>
@@ -78,7 +78,7 @@ export function FocusRadarWidget() {
         </div>
         <Link
           href="/developments"
-          className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-50"
+          className="inline-flex items-center gap-1 rounded-lg border border-orange-200/70 bg-white px-2.5 py-1.5 text-xs font-medium text-orange-700 hover:bg-orange-50"
         >
           <Layers className="h-3.5 w-3.5" />
           Ir a Desarrollos
@@ -110,7 +110,7 @@ export function FocusRadarWidget() {
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-semibold text-white",
+                        "rounded-full px-2 py-0.5 text-[10px] font-semibold",
                         SCALE_META[item.scale].bg
                       )}
                     >
@@ -143,7 +143,7 @@ export function FocusRadarWidget() {
                       <div
                         className={cn(
                           "h-full rounded-full transition-all",
-                          progress >= 70 ? "bg-orange-500" : "bg-indigo-500"
+                          progress >= 70 ? "bg-orange-300" : "bg-indigo-300"
                         )}
                         style={{ width: `${progress}%` }}
                       />
