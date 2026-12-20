@@ -19,6 +19,7 @@ import {
   loadFromStorage,
   saveToStorage,
 } from "@/lib/local-storage";
+import { MonidCatalog, MonidRankings, MonidSetup, MonidStatsBanner } from "@/components/monid/monid-explorer";
 import {
   buildInput,
   extractRows,
@@ -85,6 +86,10 @@ export default function MonidPage() {
   const [keySource, setKeySource] = useState<string>("");
   const [keyError, setKeyError] = useState("");
 
+  const [tab, setTab] = useState<
+    "buscar" | "ranking" | "catalogo" | "conectar"
+  >("buscar");
+  const [catalogProvider, setCatalogProvider] = useState("");
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<MonidSource[] | null>(null);
@@ -619,121 +624,163 @@ export default function MonidPage() {
         </div>
       )}
 
-      {/* Búsqueda */}
-      <div className="space-y-3 rounded-lg border bg-card p-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void search(query);
-          }}
-          className="flex flex-wrap gap-2"
-        >
-          <div className="relative min-w-[200px] flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="¿Qué datos buscas? Ej: google maps businesses, linkedin profiles..."
-              className="w-full rounded-md border bg-background py-2 pl-9 pr-3 text-sm focus:border-brand focus:outline-none"
-            />
-          </div>
+      <MonidStatsBanner />
+
+      <div className="-mx-1 flex gap-1 overflow-x-auto px-1">
+        {(
+          [
+            ["buscar", "🔎 Buscar"],
+            ["ranking", "📈 Ranking"],
+            ["catalogo", "🗂️ Catálogo"],
+            ["conectar", "🔌 Conectar agente"],
+          ] as const
+        ).map(([id, label]) => (
           <button
-            type="submit"
-            disabled={searching || !query.trim()}
-            className="flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            key={id}
+            onClick={() => setTab(id)}
+            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium ${tab === id ? "border-brand bg-brand text-white" : "bg-background hover:bg-muted"}`}
           >
-            {searching ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Search className="h-4 w-4" />
-            )}
-            Buscar fuentes
+            {label}
           </button>
-        </form>
-        <div className="flex flex-wrap gap-1.5">
-          {MONID_CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => void search(c.query)}
-              className="rounded-full border bg-background px-2.5 py-1 text-[11px] font-medium hover:bg-muted"
-            >
-              {c.icon} {c.label}
-            </button>
-          ))}
-        </div>
-        <p className="text-[11px] text-muted-foreground">
-          Buscar fuentes es gratis; solo se cobra al ejecutar una. El precio
-          aparece antes de confirmar.
-        </p>
+        ))}
       </div>
 
-      {searchError && (
-        <div className="break-words rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">
-          {searchError}
-        </div>
+      {tab === "ranking" && (
+        <MonidRankings
+          onPickSource={(src) => void pickSource(src)}
+          onSearchProvider={(p) => {
+            setCatalogProvider(p);
+            setTab("catalogo");
+          }}
+        />
       )}
+      {tab === "catalogo" && (
+        <MonidCatalog
+          onPickSource={(src) => void pickSource(src)}
+          initialProvider={catalogProvider}
+        />
+      )}
+      {tab === "conectar" && <MonidSetup />}
 
-      {results && (
-        <div className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Fuentes encontradas ({results.length})
-          </h2>
-          {results.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              Sin resultados. Prueba con otras palabras (en inglés suele dar
-              más).
-            </p>
-          )}
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-[repeat(2,minmax(0,1fr))]">
-            {results.map((r) => {
-              const active =
-                selected?.provider === r.provider &&
-                selected?.endpoint === r.endpoint;
-              return (
+      {/* Búsqueda */}
+      {tab === "buscar" && (
+        <>
+          <div className="space-y-3 rounded-lg border bg-card p-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void search(query);
+              }}
+              className="flex flex-wrap gap-2"
+            >
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="¿Qué datos buscas? Ej: google maps businesses, linkedin profiles..."
+                  className="w-full rounded-md border bg-background py-2 pl-9 pr-3 text-sm focus:border-brand focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={searching || !query.trim()}
+                className="flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {searching ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Search className="h-4 w-4" />
+                )}
+                Buscar fuentes
+              </button>
+            </form>
+            <div className="flex flex-wrap gap-1.5">
+              {MONID_CATEGORIES.map((c) => (
                 <button
-                  key={`${r.provider}${r.endpoint}`}
-                  onClick={() => void pickSource(r)}
-                  className={`min-w-0 rounded-lg border p-3 text-left transition-colors ${
-                    active
-                      ? "border-brand bg-brand/5"
-                      : "bg-card hover:bg-muted/40"
-                  }`}
+                  key={c.id}
+                  onClick={() => void search(c.query)}
+                  className="rounded-full border bg-background px-2.5 py-1 text-[11px] font-medium hover:bg-muted"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">
-                        {r.endpoint.replace(/^\//, "")}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {r.providerName || r.provider}
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                      {formatPrice(r.price)}
-                    </span>
-                  </div>
-                  {r.description && (
-                    <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
-                      {r.description}
-                    </p>
-                  )}
-                  {r.tags && r.tags.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {r.tags.slice(0, 4).map((t) => (
-                        <span
-                          key={t}
-                          className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  {c.icon} {c.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Buscar fuentes es gratis; solo se cobra al ejecutar una. El precio
+              aparece antes de confirmar.
+            </p>
           </div>
-        </div>
+
+          {searchError && (
+            <div className="break-words rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">
+              {searchError}
+            </div>
+          )}
+
+          {results && (
+            <div className="space-y-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Fuentes encontradas ({results.length})
+              </h2>
+              {results.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Sin resultados. Prueba con otras palabras (en inglés suele dar
+                  más).
+                </p>
+              )}
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-[repeat(2,minmax(0,1fr))]">
+                {results.map((r) => {
+                  const active =
+                    selected?.provider === r.provider &&
+                    selected?.endpoint === r.endpoint;
+                  return (
+                    <button
+                      key={`${r.provider}${r.endpoint}`}
+                      onClick={() => void pickSource(r)}
+                      className={`min-w-0 rounded-lg border p-3 text-left transition-colors ${
+                        active
+                          ? "border-brand bg-brand/5"
+                          : "bg-card hover:bg-muted/40"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">
+                            {r.endpoint.replace(/^\//, "")}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {r.providerName || r.provider}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          {formatPrice(r.price)}
+                        </span>
+                      </div>
+                      {r.description && (
+                        <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
+                          {r.description}
+                        </p>
+                      )}
+                      {r.tags && r.tags.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {r.tags.slice(0, 4).map((t) => (
+                            <span
+                              key={t}
+                              className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Formulario de ejecución */}
