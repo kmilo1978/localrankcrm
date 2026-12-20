@@ -150,26 +150,38 @@ export function ComposioIntegrationCard() {
     }
   }
 
-  async function startOAuth(authConfigId: string) {
-    setWorkingId(authConfigId);
+  async function startOAuth(target: { authConfigId?: string; toolkit?: string }) {
+    const key = target.authConfigId || target.toolkit || "";
+    setWorkingId(key);
     setErrorMsg("");
+    setNotice("");
+    // Abrir la pestaña ya (dentro del clic) para que el navegador/móvil no bloquee el popup.
+    const popup = window.open("about:blank", "_blank");
     try {
       const res = await fetch("/api/composio/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          authConfigId,
+          ...(target.authConfigId ? { authConfigId: target.authConfigId } : {}),
+          ...(target.toolkit ? { toolkit: target.toolkit } : {}),
           ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
         }),
       });
       const data = (await res.json()) as { ok: boolean; redirectUrl?: string; error?: string };
       if (!data.ok || !data.redirectUrl) {
+        popup?.close();
         setErrorMsg(data.error || "No se pudo iniciar la conexión OAuth.");
         return;
       }
-      window.open(data.redirectUrl, "_blank", "noopener,noreferrer");
-      setNotice("Se abrió la ventana de autorización OAuth. Al terminar, pulsa Actualizar.");
+      if (popup && !popup.closed) {
+        popup.location.href = data.redirectUrl;
+        setNotice("Se abrió la ventana de autorización. Al terminar, vuelve aquí y pulsa Actualizar.");
+      } else {
+        // Popup bloqueado: seguir en la misma pestaña (Composio regresa a esta página al terminar).
+        window.location.href = data.redirectUrl;
+      }
     } catch {
+      popup?.close();
       setErrorMsg("Error al iniciar OAuth con Composio.");
     } finally {
       setWorkingId(null);
@@ -336,9 +348,11 @@ export function ComposioIntegrationCard() {
             {[...COMPOSIO_CATALOG, ...customApps].map((app) => {
               const checked = selectedApps.includes(app.slug);
               const isConnected =
-                accounts.some((a) => a.toolkit.toLowerCase().includes(app.slug)) ||
-                mcpTools.some((t) => t.name.toLowerCase().includes(app.slug));
-              const matchingCfg = authConfigs.find((c) => c.toolkit.toLowerCase().includes(app.slug));
+                accounts.some(
+                  (a) => a.toolkit.toLowerCase() === app.slug && a.status.toUpperCase() === "ACTIVE"
+                ) || mcpTools.some((t) => t.name.toLowerCase().startsWith(`${app.slug}_`));
+              const matchingCfg = authConfigs.find((c) => c.toolkit.toLowerCase() === app.slug);
+              const canConnect = status?.connected && status.mode !== "none";
               return (
                 <div
                   key={app.slug}
@@ -385,17 +399,19 @@ export function ComposioIntegrationCard() {
                         ✕
                       </button>
                     )}
-                    {checked && matchingCfg && !isConnected && (
+                    {canConnect && !isConnected && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          void startOAuth(matchingCfg.id);
+                          void startOAuth(
+                            matchingCfg ? { authConfigId: matchingCfg.id } : { toolkit: app.slug }
+                          );
                         }}
-                        disabled={workingId === matchingCfg.id}
-                        className="rounded bg-indigo-700 px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-indigo-800"
+                        disabled={workingId === (matchingCfg?.id || app.slug)}
+                        className="ml-auto rounded bg-indigo-700 px-2 py-1 text-[10px] font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
                       >
-                        OAuth
+                        {workingId === (matchingCfg?.id || app.slug) ? "Abriendo…" : "Conectar"}
                       </button>
                     )}
                   </div>
@@ -490,7 +506,7 @@ export function ComposioIntegrationCard() {
                     <p className="text-[11px] text-muted-foreground capitalize">{cfg.toolkit}</p>
                   </div>
                   <button
-                    onClick={() => void startOAuth(cfg.id)}
+                    onClick={() => void startOAuth({ authConfigId: cfg.id })}
                     disabled={workingId === cfg.id}
                     className="flex shrink-0 items-center gap-1 rounded bg-indigo-700 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
                   >

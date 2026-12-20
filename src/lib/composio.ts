@@ -212,6 +212,88 @@ export async function listComposioAuthConfigs(
     }));
 }
 
+/**
+ * Crea una auth config con OAuth administrado por Composio (sin credenciales propias)
+ * para un toolkit (gmail, googlecalendar, ...). Permite conectar "automáticamente"
+ * sin tener que crear la configuración a mano en app.composio.dev.
+ */
+export async function createComposioManagedAuthConfig(
+  apiKey: string,
+  toolkitSlug: string
+): Promise<ComposioAuthConfig> {
+  const data = await composioFetch<{
+    toolkit?: { slug?: string };
+    auth_config?: { id?: string; name?: string };
+  }>(`/auth_configs`, apiKey, {
+    method: "POST",
+    body: JSON.stringify({
+      toolkit: { slug: toolkitSlug },
+      auth_config: { type: "use_composio_managed_auth", name: `LocalRank ${toolkitSlug}` },
+    }),
+  });
+
+  const id = data.auth_config?.id;
+  if (!id) throw new Error("Composio no devolvió el id de la configuración de autenticación.");
+  return {
+    id: String(id),
+    name: data.auth_config?.name || toolkitSlug,
+    toolkit: data.toolkit?.slug || toolkitSlug,
+  };
+}
+
+/** Devuelve la auth config del toolkit; si no existe, la crea con auth administrada. */
+export async function findOrCreateComposioAuthConfig(
+  apiKey: string,
+  toolkitSlug: string
+): Promise<ComposioAuthConfig> {
+  const slug = toolkitSlug.trim().toLowerCase();
+  const existing = (await listComposioAuthConfigs(apiKey)).find(
+    (c) => c.toolkit.toLowerCase() === slug
+  );
+  if (existing) return existing;
+  return createComposioManagedAuthConfig(apiKey, slug);
+}
+
+/**
+ * Modo MCP Connect (clave ck_): pide a Composio el enlace de autorización
+ * con la meta-herramienta COMPOSIO_MANAGE_CONNECTIONS.
+ */
+export async function createComposioMcpConnectLink(
+  apiKey: string,
+  toolkitSlug: string
+): Promise<string> {
+  const res = await fetch(COMPOSIO_MCP_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "x-consumer-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "COMPOSIO_MANAGE_CONNECTIONS",
+        arguments: { toolkits: [toolkitSlug] },
+      },
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Composio MCP HTTP ${res.status}: ${body.slice(0, 160)}`);
+  }
+  const raw = await res.text().catch(() => "");
+  const urls = raw.replace(/\\\//g, "/").match(/https:\/\/[^\s"'\\<>)]+/g) || [];
+  const link = urls.find((u) => /composio\.dev/.test(u) && !/\/mcp$/.test(u) && /connect|link|auth|oauth/i.test(u))
+    || urls.find((u) => !/\/mcp$/.test(u));
+  if (!link) {
+    throw new Error(`Composio no devolvió un enlace de autorización para ${toolkitSlug}.`);
+  }
+  return link;
+}
+
 export async function createComposioLink(
   apiKey: string,
   params: { authConfigId: string; userId: string; callbackUrl?: string }
