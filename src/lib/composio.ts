@@ -301,9 +301,27 @@ export async function callComposioMcpTool(
     throw new Error(text.slice(0, 200) || "Respuesta vacía de Composio.");
   }
   if (rpc.result?.isError || inner.successful === false) {
-    throw new Error(String(inner.error || text).slice(0, 200));
+    throw new Error(explainComposioFailure(inner, text));
   }
   return inner;
+}
+
+/**
+ * COMPOSIO_MULTI_EXECUTE_TOOL responde "1 out of 1 tools failed" en el nivel externo y deja el
+ * motivo real dentro de data.results[].error. Lo extraemos para mostrar algo accionable.
+ */
+export function explainComposioFailure(inner: McpEnvelope, rawText = ""): string {
+  const results = (inner.data as { results?: Array<{ error?: string | null; response?: { error?: string | null } }> } | undefined)
+    ?.results;
+  const detail = Array.isArray(results)
+    ? results.map((r) => r?.error || r?.response?.error).filter((e): e is string => typeof e === "string" && e.length > 0)[0]
+    : undefined;
+  return String(detail || inner.error || rawText).slice(0, 200);
+}
+
+/** Errores que suelen ser momentáneos (límite de cuota, red, 5xx) y vale la pena reintentar una vez. */
+export function isTransientComposioError(message: string): boolean {
+  return /rate.?limit|quota|too many|429|50[0-4]|timeout|timed out|temporar|unavailable|ECONN|fetch failed|network|abort/i.test(message);
 }
 
 export type ComposioToolkitConnection = {

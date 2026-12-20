@@ -2,7 +2,7 @@
  * Lectura de Gmail y Google Calendar a través de Composio.
  * Los parsers son puros (se prueban con datos de ejemplo); los fetchers llaman a Composio.
  */
-import { executeComposioTool, RESPONSE_TOO_LARGE } from "@/lib/composio";
+import { executeComposioTool, isTransientComposioError, RESPONSE_TOO_LARGE } from "@/lib/composio";
 
 export type GmailMessage = {
   id: string;
@@ -176,6 +176,7 @@ export async function fetchGmailPage(
   opts: { size?: number; pageToken?: string } = {}
 ): Promise<{ messages: GmailMessage[]; nextPageToken?: string; size: number }> {
   let size = Math.min(Math.max(opts.size ?? 10, 1), 10);
+  let retried = false;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const data = await executeComposioTool<{ nextPageToken?: string }>(apiKey, "GMAIL_FETCH_EMAILS", {
@@ -187,6 +188,12 @@ export async function fetchGmailPage(
       });
       return { messages: parseGmailMessages(data), nextPageToken: data?.nextPageToken || undefined, size };
     } catch (err) {
+      if (err instanceof Error && err.message !== RESPONSE_TOO_LARGE && isTransientComposioError(err.message) && !retried) {
+        retried = true; // un único reintento ante fallos momentáneos
+        await new Promise((r) => setTimeout(r, 1200));
+        attempt--;
+        continue;
+      }
       if (!(err instanceof Error) || err.message !== RESPONSE_TOO_LARGE || size <= 1) throw err;
       size = size > 5 ? 5 : size > 3 ? 3 : 1;
     }
