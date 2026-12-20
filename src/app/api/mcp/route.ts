@@ -160,6 +160,49 @@ const MCP_TOOLS = [
       required: ["contactName", "summary"],
     },
   },
+  {
+    name: "list_developments",
+    description: "Lista los desarrollos e ideas guardados en la sección Desarrollos del CRM (escala, categoría, avance %, notas y siguiente paso).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        scale: { type: "string", enum: ["focus", "queue", "parking", "done"], description: "Filtrar por escala (opcional)" },
+        query: { type: "string", description: "Texto para buscar por nombre, categoría o etiqueta (opcional)" },
+      },
+    },
+  },
+  {
+    name: "save_development_idea",
+    description: "Guarda una idea nueva o proyecto en Desarrollos (por defecto en 3ª escala · Estacionamiento para no distraer el foco actual).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nombre corto de la idea o desarrollo" },
+        description: { type: "string", description: "De qué se trata (opcional)" },
+        category: { type: "string", description: "Categoría: CRM & Ventas, Prospección, Networking & Ferias, Legal, Diseño, IA & Automatización, Marketing & SEO, Producto Digital, etc. (opcional)" },
+        scale: { type: "string", enum: ["focus", "queue", "parking"], description: "Escala (por defecto: parking)" },
+        kind: { type: "string", enum: ["internal", "commercial", "both"], description: "Tipo (por defecto: both)" },
+        tags: { type: "array", items: { type: "string" }, description: "Etiquetas opcionales" },
+        tools: { type: "array", items: { type: "string" }, description: "Programas o herramientas opcionales" },
+        notes: { type: "string", description: "Notas adicionales opcionales" },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "add_development_feature",
+    description: "Agrega una característica, mejora o nota a un desarrollo existente. Por defecto la guarda en el checklist 'Cosas que quiero hacer' (wishlist) para no alterar el % de avance actual.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        developmentName: { type: "string", description: "Nombre (o parte del nombre) del desarrollo existente" },
+        feature: { type: "string", description: "Característica, tarea o mejora a agregar" },
+        targetList: { type: "string", enum: ["wishlist", "actions"], description: "'wishlist' (ideas futuras, por defecto) o 'actions' (checklist principal que mueve el %)" },
+        note: { type: "string", description: "Nota extra opcional para guardar en el desarrollo" },
+      },
+      required: ["developmentName", "feature"],
+    },
+  },
 ];
 
 async function runTool(name: string, args: Record<string, unknown>) {
@@ -471,6 +514,126 @@ async function runTool(name: string, args: Record<string, unknown>) {
         message: createdContact
           ? `Contacto "${contactName}" creado y resumen guardado en su ficha y en Notas.`
           : `Resumen guardado dentro de la ficha de "${contactName}" y en Notas.`,
+      };
+    }
+
+    case "list_developments": {
+      const q = String(args.query || "").trim().toLowerCase();
+      const scaleFilter = String(args.scale || "").trim();
+      const devs = readKey<Array<Record<string, unknown>>>(payload, "developments_v1", []);
+      const filtered = devs.filter((d) => {
+        if (scaleFilter && String(d.scale || "") !== scaleFilter) return false;
+        if (!q) return true;
+        const hay = [
+          d.name,
+          d.description,
+          d.category,
+          ...(Array.isArray(d.tags) ? d.tags : []),
+        ]
+          .map((v) => String(v || "").toLowerCase())
+          .join(" ");
+        return hay.includes(q);
+      });
+      return {
+        total: filtered.length,
+        developments: filtered.slice(0, 40).map((d) => {
+          const actions = Array.isArray(d.actions) ? (d.actions as Array<{ done?: boolean; title?: string }>) : [];
+          const doneCount = actions.filter((a) => a.done).length;
+          const progress = d.scale === "done" ? 100 : actions.length > 0 ? Math.round((doneCount / actions.length) * 100) : 0;
+          return {
+            id: d.id,
+            name: d.name,
+            scale: d.scale,
+            category: d.category,
+            kind: d.kind,
+            progress,
+            whereILeftOff: d.whereILeftOff || "",
+            nextAction: actions.find((a) => !a.done)?.title || null,
+            wishlistCount: Array.isArray(d.wishlist) ? d.wishlist.length : 0,
+            tags: d.tags || [],
+          };
+        }),
+      };
+    }
+
+    case "save_development_idea": {
+      const nameVal = String(args.name || "").trim();
+      if (!nameVal) throw new Error("name es obligatorio.");
+      const now = new Date().toISOString();
+      const scaleVal = (["focus", "queue", "parking"].includes(String(args.scale)) ? String(args.scale) : "parking") as "focus" | "queue" | "parking";
+      const kindVal = (["internal", "commercial", "both"].includes(String(args.kind)) ? String(args.kind) : "both") as "internal" | "commercial" | "both";
+      const devs = readKey<Array<Record<string, unknown>>>(payload, "developments_v1", []);
+      const newDev = {
+        id: `dev_${newId()}`,
+        name: nameVal,
+        description: String(args.description || "").trim(),
+        category: String(args.category || "Sin categoría").trim() || "Sin categoría",
+        tags: Array.isArray(args.tags) ? args.tags.map((t) => String(t).trim()).filter(Boolean) : ["mcp"],
+        webUrl: "",
+        githubUrl: "",
+        tools: Array.isArray(args.tools) ? args.tools.map((t) => String(t).trim()).filter(Boolean) : [],
+        toolsToImplement: [],
+        extraLinks: [],
+        notes: String(args.notes || "").trim(),
+        docs: [],
+        wishlist: [],
+        scale: scaleVal,
+        kind: kindVal,
+        showOnDashboard: scaleVal === "focus",
+        whereILeftOff: "",
+        actions: [],
+        reminders: [],
+        potentialScore: 3,
+        internalScore: 3,
+        easeScore: 3,
+        lastTouchedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
+      writeKey(payload, "developments_v1", [newDev, ...devs]);
+      await saveSyncPayload(sync.orgId, payload, "mcp-save-development");
+      return {
+        saved: true,
+        developmentId: newDev.id,
+        name: newDev.name,
+        scale: newDev.scale,
+        category: newDev.category,
+        message: `Idea "${newDev.name}" guardada en Desarrollos (${newDev.scale === "parking" ? "Estacionamiento" : newDev.scale}).`,
+      };
+    }
+
+    case "add_development_feature": {
+      const devQuery = String(args.developmentName || "").trim().toLowerCase();
+      const feature = String(args.feature || "").trim();
+      if (!devQuery || !feature) {
+        throw new Error("developmentName y feature son obligatorios.");
+      }
+      const targetList = String(args.targetList) === "actions" ? "actions" : "wishlist";
+      const extraNote = String(args.note || "").trim();
+      const devs = readKey<Array<Record<string, unknown>>>(payload, "developments_v1", []);
+      const found = devs.find((d) => String(d.name || "").toLowerCase().includes(devQuery));
+      if (!found) {
+        throw new Error(`No encontré ningún desarrollo que coincida con "${args.developmentName}".`);
+      }
+      const now = new Date().toISOString();
+      const entry = { id: `${targetList === "actions" ? "act" : "wish"}_${newId()}`, title: feature, done: false };
+      const prevList = Array.isArray(found[targetList]) ? (found[targetList] as Array<Record<string, unknown>>) : [];
+      found[targetList] = [...prevList, entry];
+      if (extraNote) {
+        const prevNotes = String(found.notes || "").trim();
+        found.notes = prevNotes ? `${prevNotes}\n\n[${today}] ${extraNote}` : `[${today}] ${extraNote}`;
+      }
+      found.lastTouchedAt = now;
+      found.updatedAt = now;
+      writeKey(payload, "developments_v1", devs);
+      await saveSyncPayload(sync.orgId, payload, "mcp-add-dev-feature");
+      return {
+        saved: true,
+        developmentId: found.id,
+        developmentName: found.name,
+        targetList,
+        feature,
+        message: `Agregado "${feature}" a ${targetList === "actions" ? "Acciones" : "Cosas que quiero hacer"} en "${found.name}".`,
       };
     }
 
