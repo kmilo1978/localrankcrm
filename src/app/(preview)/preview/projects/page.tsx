@@ -36,12 +36,13 @@ type ProjectTask = { id: string; title: string; done: boolean; assignee: string 
 type ProjectSection = { id: string; title: string; content: string; type: "text" | "list" | "link" };
 type ProjectFile = { id: string; name: string; data: string; addedAt: string };
 type TeamMember = { id: string; name: string; role: string };
-type SubProject = { id: string; name: string; description: string; tasks: ProjectTask[]; notes: ProjectNote[]; sections: ProjectSection[]; files: ProjectFile[]; team: TeamMember[]; color: string; updates?: ProjectUpdate[]; dailyLogs?: ProjectDailyLog[] };
+type SubProject = { id: string; name: string; description: string; tasks: ProjectTask[]; notes: ProjectNote[]; sections: ProjectSection[]; files: ProjectFile[]; team: TeamMember[]; color: string; progress?: number; updates?: ProjectUpdate[]; dailyLogs?: ProjectDailyLog[] };
 type Project = {
   id: string; name: string; description: string; color: string;
   subProjects: SubProject[]; tasks: ProjectTask[]; notes: ProjectNote[];
   sections: ProjectSection[]; files: ProjectFile[]; team: TeamMember[];
   createdAt: string;
+  progress?: number;
   updates?: ProjectUpdate[];
   dailyLogs?: ProjectDailyLog[];
 };
@@ -457,11 +458,28 @@ export default function ProjectsPage() {
               </div>
             </div>
 
-            {!selectedSub && (() => {
-              const total = project.tasks.length + project.subProjects.reduce((sum, sp) => sum + sp.tasks.length, 0);
-              const done = project.tasks.filter(t => t.done).length + project.subProjects.reduce((sum, sp) => sum + sp.tasks.filter(t => t.done).length, 0);
-              const percent = total ? Math.round(done / total * 100) : 0;
-              return <div className="mb-4 rounded-xl border bg-white p-4"><div className="mb-2 flex justify-between text-sm"><strong>Progreso del proyecto</strong><span>{percent}% · {done}/{total} tareas</span></div><div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${percent}%` }} /></div></div>;
+            {(() => {
+              const target = selectedSub && subProject ? subProject : project;
+              const total = selectedSub && subProject
+                ? subProject.tasks.length
+                : project.tasks.length + project.subProjects.reduce((sum, sp) => sum + sp.tasks.length, 0);
+              const done = selectedSub && subProject
+                ? subProject.tasks.filter(t => t.done).length
+                : project.tasks.filter(t => t.done).length + project.subProjects.reduce((sum, sp) => sum + sp.tasks.filter(t => t.done).length, 0);
+              const taskPercent = total ? Math.round(done / total * 100) : 0;
+              const percent = Math.max(0, Math.min(100, target.progress ?? taskPercent));
+              const updateProgress = (value: number) => save(prev => prev.map(p => p.id !== selectedProject ? p : selectedSub
+                ? { ...p, subProjects: p.subProjects.map(sp => sp.id === selectedSub ? { ...sp, progress: value } : sp) }
+                : { ...p, progress: value }));
+              return <div className="mb-4 rounded-xl border bg-white p-4">
+                <div className="mb-2 flex items-center justify-between gap-3 text-sm"><strong>Progreso de {selectedSub ? "la sección" : "el proyecto"}</strong><span className="shrink-0">{percent}% · {done}/{total} tareas</span></div>
+                <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${percent}%` }} /></div>
+                <label className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="shrink-0">Ajustar progreso</span>
+                  <input aria-label="Porcentaje de progreso" type="range" min="0" max="100" step="1" value={percent} onChange={e => updateProgress(Number(e.target.value))} className="h-2 w-full cursor-pointer accent-blue-700" />
+                  <span className="w-9 text-right font-medium text-foreground">{percent}%</span>
+                </label>
+              </div>;
             })()}
 
             {/* Sub-projects nav (only at project level) */}
@@ -469,10 +487,11 @@ export default function ProjectsPage() {
               <div className="mb-4 flex gap-2 flex-wrap">
                 {project.subProjects.map(sp => {
                   const spDone = sp.tasks.filter(t => t.done).length;
+                  const spPercent = sp.progress ?? (sp.tasks.length ? Math.round(spDone / sp.tasks.length * 100) : 0);
                   return (
                     <button key={sp.id} onClick={() => setSelectedSub(sp.id)} className="rounded-lg border px-3 py-2 text-left hover:shadow-sm transition-shadow min-w-[140px]">
                       <div className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: sp.color }} /><span className="text-xs font-medium">{sp.name}</span></div>
-                      <div className="flex items-center gap-2 mt-1"><div className="flex-1 h-1 rounded-full bg-gray-200"><div className="h-full rounded-full" style={{ width: sp.tasks.length > 0 ? (spDone / sp.tasks.length * 100) + "%" : "0%", backgroundColor: sp.color }} /></div><span className="text-[9px] text-muted-foreground">{spDone}/{sp.tasks.length}</span></div>
+                      <div className="flex items-center gap-2 mt-1"><div className="flex-1 h-1 rounded-full bg-gray-200"><div className="h-full rounded-full" style={{ width: `${spPercent}%`, backgroundColor: sp.color }} /></div><span className="text-[9px] text-muted-foreground">{spPercent}%</span></div>
                     </button>
                   );
                 })}

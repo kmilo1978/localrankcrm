@@ -25,6 +25,14 @@ export interface DevelopmentReminder {
   done: boolean;
 }
 
+export interface DevelopmentDailyLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  hours: number;
+  status: "completed" | "in_progress" | "unfinished";
+  note: string;
+}
+
 export interface DevelopmentDoc {
   id: string;
   name: string;
@@ -61,6 +69,7 @@ export interface DevelopmentItem {
   whereILeftOff: string;
   actions: DevelopmentAction[];
   reminders: DevelopmentReminder[];
+  dailyLogs?: DevelopmentDailyLog[];
   manualProgress?: number; // % de desarrollo manual cuando no hay checklist
   potentialScore: number; // 1..5 comercial
   internalScore: number; // 1..5 utilidad interna

@@ -25,6 +25,7 @@ import {
 import {
   type DevelopmentAction,
   type DevelopmentCompetitor,
+  type DevelopmentDailyLog,
   type DevelopmentItem,
   type DevelopmentKind,
   type DevelopmentScale,
@@ -191,6 +192,9 @@ export default function DevelopmentsPage() {
   const [newToolText, setNewToolText] = useState<Record<string, string>>({});
   const [newLinkLabel, setNewLinkLabel] = useState<Record<string, string>>({});
   const [newLinkUrl, setNewLinkUrl] = useState<Record<string, string>>({});
+  const [dailyHours, setDailyHours] = useState("2");
+  const [dailyStatus, setDailyStatus] = useState<DevelopmentDailyLog["status"]>("in_progress");
+  const [dailyNote, setDailyNote] = useState("");
   const [previewDoc, setPreviewDoc] = useState<{ name: string; content: string } | null>(null);
 
   // Finish-before-starting pause gate
@@ -524,20 +528,28 @@ export default function DevelopmentsPage() {
     );
   };
 
-  const handleScaleChange = (item: DevelopmentItem, target: DevelopmentScale, skipGate = false) => {
-    if (target === "focus" && item.scale !== "focus" && !skipGate) {
-      const check = findPauseCandidate(item.id);
-      if (check) {
-        setPauseGate({
-          open: true,
-          reason: check.reason,
-          candidateProject: check.candidate,
-          intent: "promote",
-          promoteId: item.id,
-        });
-        return;
-      }
-    }
+  const addDailyLog = (item: DevelopmentItem) => {
+    const hours = Number(dailyHours);
+    if (!Number.isFinite(hours) || hours < 0 || hours > 24) return;
+    const log: DevelopmentDailyLog = {
+      id: generateId(),
+      date: new Date().toLocaleDateString("en-CA"),
+      hours,
+      status: dailyStatus,
+      note: dailyNote.trim(),
+    };
+    updateItem(item.id, (current) => ({ ...current, dailyLogs: [log, ...(current.dailyLogs || [])] }));
+    setDailyNote("");
+    showToast("Jornada guardada en el proyecto");
+  };
+
+  const deleteDailyLog = (item: DevelopmentItem, logId: string) => {
+    updateItem(item.id, (current) => ({ ...current, dailyLogs: (current.dailyLogs || []).filter((log) => log.id !== logId) }));
+  };
+
+  const handleScaleChange = (item: DevelopmentItem, target: DevelopmentScale) => {
+    // Changing an existing project's scale is an explicit user action; apply it
+    // immediately. The pause gate remains for creating a new focus project.
     updateItem(item.id, (i) => ({
       ...i,
       scale: target,
@@ -1159,8 +1171,11 @@ export default function DevelopmentsPage() {
               <div
                 key={item.id}
                 className={cn(
-                  "rounded-2xl border bg-white p-4 shadow-xs transition-all",
-                  item.scale === "focus" ? "border-orange-200" : "border-slate-200"
+                  "rounded-2xl border border-l-4 p-4 shadow-xs transition-all",
+                  item.scale === "focus" && "border-orange-200 border-l-orange-400 bg-orange-50/20",
+                  item.scale === "queue" && "border-sky-200 border-l-sky-400 bg-sky-50/20",
+                  item.scale === "parking" && "border-slate-300 border-l-slate-400 bg-slate-50/40",
+                  item.scale === "done" && "border-emerald-200 border-l-emerald-400 bg-emerald-50/30"
                 )}
               >
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -1367,7 +1382,7 @@ export default function DevelopmentsPage() {
                         onChange={(e) =>
                           handleScaleChange(item, e.target.value as DevelopmentScale)
                         }
-                        className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 md:flex-none"
+                        className={cn("min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold md:flex-none", SCALE_META[item.scale].bg)}
                       >
                         <option value="focus">1ª · Foco principal</option>
                         <option value="queue">2ª · En cola</option>
@@ -1572,6 +1587,40 @@ export default function DevelopmentsPage() {
                       </div>
                     </div>
                   </div>
+
+                    {/* Registro diario de avance */}
+                    <section className="space-y-2 border-t border-slate-100 pt-4">
+                      <div>
+                        <h4 className="text-xs font-semibold text-slate-800">Registro de trabajo de hoy</h4>
+                        <p className="mt-0.5 text-[11px] text-slate-500">Anota el tiempo trabajado, el resultado y qué queda pendiente.</p>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[100px_180px_1fr_auto]">
+                        <label className="text-[11px] text-slate-600">Horas
+                          <input aria-label="Horas trabajadas" type="number" min="0" max="24" step="0.5" value={dailyHours} onChange={(e) => setDailyHours(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+                        </label>
+                        <label className="text-[11px] text-slate-600">Resultado
+                          <select value={dailyStatus} onChange={(e) => setDailyStatus(e.target.value as DevelopmentDailyLog["status"])} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800">
+                            <option value="completed">Meta cumplida</option>
+                            <option value="in_progress">En proceso</option>
+                            <option value="unfinished">Faltó terminar</option>
+                          </select>
+                        </label>
+                        <label className="text-[11px] text-slate-600">Avance o pendiente
+                          <input type="text" value={dailyNote} onChange={(e) => setDailyNote(e.target.value)} placeholder="Ej: Terminé el formulario; falta conectarlo con Gmail" className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+                        </label>
+                        <button type="button" onClick={() => addDailyLog(item)} className="self-end rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700">Guardar jornada</button>
+                      </div>
+                      {(item.dailyLogs || []).length > 0 ? (
+                        <ol className="space-y-1.5">
+                          {(item.dailyLogs || []).map((log) => (
+                            <li key={log.id} className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                              <div><strong className="text-slate-800">{log.date} · {log.hours} h · {log.status === "completed" ? "Meta cumplida" : log.status === "in_progress" ? "En proceso" : "Faltó terminar"}</strong>{log.note && <p className="mt-1 whitespace-pre-wrap text-slate-600">{log.note}</p>}</div>
+                              <button type="button" onClick={() => deleteDailyLog(item, log.id)} aria-label="Borrar registro" className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : <p className="text-[11px] text-slate-500">Aún no hay jornadas registradas en este proyecto.</p>}
+                    </section>
 
                     {/* Timeline + plazo máximo */}
                     <div className="space-y-2 border-t border-slate-100 pt-4">
@@ -2231,7 +2280,7 @@ export default function DevelopmentsPage() {
                   setPauseGate(null);
                   if (intent === "promote" && promoteId) {
                     const target = items.find((x) => x.id === promoteId);
-                    if (target) handleScaleChange(target, "focus", true);
+                    if (target) handleScaleChange(target, "focus");
                   } else {
                     openCreateModal("focus", true);
                   }
