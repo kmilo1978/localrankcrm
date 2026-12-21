@@ -2,7 +2,13 @@
  * Lectura de Gmail y Google Calendar a través de Composio.
  * Los parsers son puros (se prueban con datos de ejemplo); los fetchers llaman a Composio.
  */
-import { executeComposioTool, isTransientComposioError, RESPONSE_TOO_LARGE } from "@/lib/composio";
+import {
+  executeComposioTool,
+  isTransientComposioError,
+  listActiveComposioAccounts,
+  parseMultipleAccountsError,
+  RESPONSE_TOO_LARGE,
+} from "@/lib/composio";
 
 export type GmailMessage = {
   id: string;
@@ -173,7 +179,7 @@ export function parseCalendarSummary(data: unknown): GoogleEvent[] {
  */
 export async function fetchGmailPage(
   apiKey: string,
-  opts: { size?: number; pageToken?: string } = {}
+  opts: { size?: number; pageToken?: string; account?: string } = {}
 ): Promise<{ messages: GmailMessage[]; nextPageToken?: string; size: number }> {
   let size = Math.min(Math.max(opts.size ?? 10, 1), 10);
   let retried = false;
@@ -185,7 +191,7 @@ export async function fetchGmailPage(
         include_payload: false,
         label_ids: ["INBOX"],
         ...(opts.pageToken ? { page_token: opts.pageToken } : {}),
-      });
+      }, opts.account);
       return { messages: parseGmailMessages(data), nextPageToken: data?.nextPageToken || undefined, size };
     } catch (err) {
       if (err instanceof Error && err.message !== RESPONSE_TOO_LARGE && isTransientComposioError(err.message) && !retried) {
@@ -201,7 +207,7 @@ export async function fetchGmailPage(
   throw new Error("No se pudieron leer los correos (respuesta demasiado grande).");
 }
 
-export async function fetchCalendarEvents(apiKey: string, from: Date, to: Date): Promise<GoogleEvent[]> {
+async function fetchCalendarEventsFor(apiKey: string, from: Date, to: Date, account?: string): Promise<GoogleEvent[]> {
   const base = {
     time_min: rfc3339(from),
     time_max: rfc3339(to),
@@ -212,7 +218,7 @@ export async function fetchCalendarEvents(apiKey: string, from: Date, to: Date):
     const data = await executeComposioTool(apiKey, "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS", {
       ...base,
       response_detail: "full",
-    });
+    }, account);
     return parseCalendarEvents(data);
   } catch (err) {
     if (!(err instanceof Error) || err.message !== RESPONSE_TOO_LARGE) throw err;
@@ -220,6 +226,27 @@ export async function fetchCalendarEvents(apiKey: string, from: Date, to: Date):
   const data = await executeComposioTool(apiKey, "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS", {
     ...base,
     response_detail: "minimal",
-  });
+  }, account);
   return parseCalendarSummary(data);
+}
+
+/** Eventos de Google Calendar; si hay varias cuentas conectadas, une las de todas (sin duplicados). */
+export async function fetchCalendarEvents(apiKey: string, from: Date, to: Date): Promise<GoogleEvent[]> {
+  let accounts = (await listActiveComposioAccounts(apiKey, "googlecalendar")).map((a) => a.id);
+  if (accounts.length <= 1) {
+    try {
+      return await fetchCalendarEventsFor(apiKey, from, to, accounts[0]);
+    } catch (err) {
+      accounts = err instanceof Error ? parseMultipleAccountsError(err.message) : [];
+      if (accounts.length === 0) throw err;
+    }
+  }
+  const lists = await Promise.allSettled(accounts.map((a) => fetchCalendarEventsFor(apiKey, from, to, a)));
+  const ok = lists.filter((l): l is PromiseFulfilledResult<GoogleEvent[]> => l.status === "fulfilled");
+  if (ok.length === 0) throw (lists[0] as PromiseRejectedResult).reason;
+  const seen = new Set<string>();
+  return ok
+    .flatMap((l) => l.value)
+    .filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)))
+    .sort((x, y) => x.start.localeCompare(y.start));
 }
