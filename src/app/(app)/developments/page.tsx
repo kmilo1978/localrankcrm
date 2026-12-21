@@ -1335,11 +1335,7 @@ export default function DevelopmentsPage() {
               <div
                 key={item.id}
                 className={cn(
-                  "rounded-2xl border border-l-4 p-4 shadow-xs transition-all",
-                  item.scale === "focus" && "border-orange-200 border-l-orange-400 bg-orange-50/20",
-                  item.scale === "queue" && "border-sky-200 border-l-sky-400 bg-sky-50/20",
-                  item.scale === "parking" && "border-slate-300 border-l-slate-400 bg-slate-50/40",
-                  item.scale === "done" && "border-emerald-200 border-l-emerald-400 bg-emerald-50/30"
+                  "rounded-2xl border border-slate-200 bg-white p-4 transition-colors"
                 )}
               >
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
