@@ -356,6 +356,29 @@ function parseConnections(inner: McpEnvelope): ComposioToolkitConnection[] {
   }));
 }
 
+/** Cuentas ACTIVAS de una app (p. ej. varios Gmail conectados). Vacío si no hay o falla la consulta. */
+export async function listActiveComposioAccounts(
+  apiKey: string,
+  toolkit: string
+): Promise<Array<{ id: string; email?: string }>> {
+  if (!isComposioConsumerKey(apiKey)) return [];
+  try {
+    const conns = await listComposioMcpConnections(apiKey, [toolkit]);
+    return conns
+      .flatMap((c) => c.accounts)
+      .filter((a) => a.status.toLowerCase() === "active")
+      .map((a) => ({ id: a.id, email: a.email }));
+  } catch {
+    return [];
+  }
+}
+
+/** "Multiple gmail accounts connected … - "gmail_a" - "gmail_b"" → ["gmail_a", "gmail_b"] */
+export function parseMultipleAccountsError(message: string): string[] {
+  if (!/multiple .*accounts? connected/i.test(message)) return [];
+  return [...message.matchAll(/-\s*"([^"]+)"/g)].map((m) => m[1] as string);
+}
+
 /** Modo MCP: estado real de conexión (activa/pendiente) de cada app. */
 export async function listComposioMcpConnections(
   apiKey: string,
@@ -407,12 +430,13 @@ export const RESPONSE_TOO_LARGE = "RESPONSE_TOO_LARGE";
 export async function executeComposioTool<T = unknown>(
   apiKey: string,
   toolSlug: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  account?: string
 ): Promise<T> {
   if (isComposioConsumerKey(apiKey)) {
     const inner = await callComposioMcpTool(apiKey, "COMPOSIO_MULTI_EXECUTE_TOOL", {
       sync_response_to_workbench: false,
-      tools: [{ tool_slug: toolSlug, arguments: args }],
+      tools: [{ tool_slug: toolSlug, arguments: args, ...(account ? { account } : {}) }],
     });
     const first = (inner.data as { results?: Array<{ response?: McpEnvelope & { data_preview?: unknown } }> } | undefined)
       ?.results?.[0]?.response;
@@ -425,7 +449,11 @@ export async function executeComposioTool<T = unknown>(
   }
   const data = await composioFetch<McpEnvelope>(`/tools/execute/${encodeURIComponent(toolSlug)}`, apiKey, {
     method: "POST",
-    body: JSON.stringify({ user_id: getDefaultComposioUserId(), arguments: args }),
+    body: JSON.stringify({
+      user_id: getDefaultComposioUserId(),
+      arguments: args,
+      ...(account ? { connected_account_id: account } : {}),
+    }),
   });
   if (data.successful === false) throw new Error(String(data.error || "Falló la herramienta."));
   return data.data as T;

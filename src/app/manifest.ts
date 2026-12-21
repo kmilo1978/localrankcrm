@@ -11,7 +11,9 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     short_name: branding.name,
     description:
       "Plataforma CRM de ventas, prospección, bandeja omnicanal, soporte y automatización con IA.",
-    start_url: "/preview/dashboard",
+    // Use the regular app entry point so installed PWAs follow the same auth
+    // and redirect flow as the browser instead of always opening demo mode.
+    start_url: "/",
     scope: "/",
     display: "standalone",
     orientation: "any",
@@ -43,19 +45,19 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
       {
         name: "Bandeja Unificada",
         short_name: "Bandeja",
-        url: "/preview/inbox",
+        url: "/inbox",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
       {
         name: "Contactos",
         short_name: "Contactos",
-        url: "/preview/contacts",
+        url: "/contacts",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
       {
         name: "Pipeline",
         short_name: "Pipeline",
-        url: "/preview/pipeline",
+        url: "/pipeline",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
     ],

@@ -169,39 +169,81 @@ export function mergeGmailIntoConversations(
   return { conversations: result, added };
 }
 
-const GMAIL_MAX_MESSAGES = 20;
+const GMAIL_MAX_MESSAGES = 20; // por cuenta de Gmail
 const GMAIL_MAX_PAGES = 4;
 
-/** Trae el correo página por página y lo va guardando en la Bandeja a medida que llega. */
+type SyncPostResult = {
+  ok: boolean;
+  error?: string;
+  needsKey?: boolean;
+  transient?: boolean;
+  messages?: GmailMessage[];
+  nextPageToken?: string;
+  size?: number;
+  accounts?: Array<{ id: string; email?: string }>;
+};
+
+/** "Multiple gmail accounts connected … - "gmail_a" - "gmail_b"" → ids (red de seguridad si no se pudo listar). */
+function accountsFromError(message?: string): string[] {
+  if (!message || !/multiple .*accounts? connected/i.test(message)) return [];
+  return [...message.matchAll(/-\s*"([^"]+)"/g)].map((m) => m[1] as string);
+}
+
+/**
+ * Trae el correo página por página y lo va guardando en la Bandeja a medida que llega.
+ * Si hay varias cuentas de Gmail conectadas en Composio, sincroniza todas (Composio exige indicar la cuenta).
+ */
 export async function syncGmailToInbox(): Promise<{ ok: boolean; added: number; error?: string; needsKey?: boolean }> {
-  let pageToken: string | undefined;
-  let size = 10;
-  let fetched = 0;
   let added = 0;
   let email = "";
+  let anyOk = false;
+  let firstFail: SyncPostResult | null = null;
 
-  for (let page = 0; page < GMAIL_MAX_PAGES && fetched < GMAIL_MAX_MESSAGES; page++) {
-    const data = await composioPost<{ messages?: GmailMessage[]; nextPageToken?: string; size?: number }>(
-      "/api/composio/sync",
-      { action: "gmail_inbox", size, ...(pageToken ? { pageToken } : {}) }
-    );
-    if (!data.ok) {
-      if (fetched > 0) break; // ya llegó parte del correo; el error se reintenta en la próxima vuelta
-      if (!data.transient) patchSyncMeta({ gmailError: data.error || "Error", gmailFailAt: new Date().toISOString() });
-      return { ok: false, added: 0, error: data.error, needsKey: data.needsKey };
+  const listed = await composioPost<{ accounts?: Array<{ id: string; email?: string }> }>("/api/composio/sync", { action: "gmail_accounts" });
+  if (!listed.ok && (listed as SyncPostResult).needsKey) return { ok: false, added: 0, error: listed.error, needsKey: true };
+  let accounts: Array<string | undefined> = (listed.ok ? listed.accounts || [] : []).length > 1
+    ? (listed.accounts || []).map((a) => a.id)
+    : [undefined];
+
+  for (let ai = 0; ai < accounts.length; ai++) {
+    const account = accounts[ai];
+    let pageToken: string | undefined;
+    let size = 10;
+    let fetched = 0;
+    for (let page = 0; page < GMAIL_MAX_PAGES && fetched < GMAIL_MAX_MESSAGES; page++) {
+      const data = (await composioPost<{ messages?: GmailMessage[]; nextPageToken?: string; size?: number }>(
+        "/api/composio/sync",
+        { action: "gmail_inbox", size, ...(account ? { account } : {}), ...(pageToken ? { pageToken } : {}) }
+      )) as SyncPostResult;
+      if (!data.ok) {
+        const ids = account ? [] : accountsFromError(data.error);
+        if (ids.length > 1 && fetched === 0) {
+          accounts = ids; // la lista no llegó pero el error trae las cuentas: reintenta con todas
+          ai = -1;
+          break;
+        }
+        if (fetched === 0 && !firstFail) firstFail = data;
+        break; // lo que ya llegó se conserva; el resto se reintenta en la próxima vuelta
+      }
+      anyOk = true;
+      const messages = data.messages || [];
+      fetched += messages.length;
+      size = data.size || size;
+      email = email || messages[0]?.to?.match(/[\w.+-]+@[\w.-]+/)?.[0] || "";
+      const existing = loadFromStorage<SupportConversation[]>("inbox_conversations", []);
+      const merged = mergeGmailIntoConversations(existing, messages);
+      if (merged.added > 0) {
+        saveToStorage("inbox_conversations", merged.conversations);
+        added += merged.added;
+      }
+      pageToken = data.nextPageToken;
+      if (!pageToken) break;
     }
-    const messages = data.messages || [];
-    fetched += messages.length;
-    size = data.size || size;
-    email = email || messages[0]?.to?.match(/[\w.+-]+@[\w.-]+/)?.[0] || "";
-    const existing = loadFromStorage<SupportConversation[]>("inbox_conversations", []);
-    const merged = mergeGmailIntoConversations(existing, messages);
-    if (merged.added > 0) {
-      saveToStorage("inbox_conversations", merged.conversations);
-      added += merged.added;
-    }
-    pageToken = data.nextPageToken;
-    if (!pageToken) break;
+  }
+
+  if (!anyOk && firstFail) {
+    if (!firstFail.transient) patchSyncMeta({ gmailError: firstFail.error || "Error", gmailFailAt: new Date().toISOString() });
+    return { ok: false, added: 0, error: firstFail.error, needsKey: firstFail.needsKey };
   }
 
   email = email || loadSyncMeta().gmailEmail || "Gmail";

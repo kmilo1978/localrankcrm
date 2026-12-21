@@ -22,3 +22,14 @@ describe("isTransientComposioError", () => {
     expect(isTransientComposioError("Invalid pageToken")).toBe(false);
   });
 });
+
+import { parseMultipleAccountsError } from "@/lib/composio";
+
+describe("parseMultipleAccountsError", () => {
+  it("extrae las cuentas del aviso de Composio", () => {
+    const msg =
+      "Multiple gmail accounts connected. Specify which to use via the 'account' field: - \"gmail_holly-binge\" - \"gmail_swing-dup\" - \"gmail_vatic-overdo\"";
+    expect(parseMultipleAccountsError(msg)).toEqual(["gmail_holly-binge", "gmail_swing-dup", "gmail_vatic-overdo"]);
+    expect(parseMultipleAccountsError("otro error")).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { sanitizeComposioError } from "@/lib/composio";
+import { listActiveComposioAccounts, sanitizeComposioError } from "@/lib/composio";
 import { fetchCalendarEvents, fetchGmailPage } from "@/lib/composio-google";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,9 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("gmail_inbox"),
     size: z.number().int().min(1).max(10).optional(),
     pageToken: z.string().max(500).optional(),
+    account: z.string().max(120).optional(),
   }),
+  z.object({ action: z.literal("gmail_accounts") }),
   z.object({
     action: z.literal("calendar_events"),
     daysAhead: z.number().int().min(1).max(60).optional(),
@@ -38,8 +40,11 @@ export async function POST(req: NextRequest) {
   }
   try {
     const p = parsed.data;
+    if (p.action === "gmail_accounts") {
+      return NextResponse.json({ ok: true, accounts: await listActiveComposioAccounts(apiKey, "gmail") });
+    }
     if (p.action === "gmail_inbox") {
-      const page = await fetchGmailPage(apiKey, { size: p.size, pageToken: p.pageToken });
+      const page = await fetchGmailPage(apiKey, { size: p.size, pageToken: p.pageToken, account: p.account });
       return NextResponse.json({ ok: true, ...page });
     }
     const now = Date.now();
