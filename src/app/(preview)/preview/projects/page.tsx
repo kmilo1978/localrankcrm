@@ -35,7 +35,7 @@ type ProjectTask = { id: string; title: string; done: boolean; assignee: string 
 type ProjectSection = { id: string; title: string; content: string; type: "text" | "list" | "link" };
 type ProjectFile = { id: string; name: string; data: string; addedAt: string };
 type TeamMember = { id: string; name: string; role: string };
-type SubProject = { id: string; name: string; description: string; tasks: ProjectTask[]; notes: ProjectNote[]; sections: ProjectSection[]; files: ProjectFile[]; team: TeamMember[]; color: string };
+type SubProject = { id: string; name: string; description: string; tasks: ProjectTask[]; notes: ProjectNote[]; sections: ProjectSection[]; files: ProjectFile[]; team: TeamMember[]; color: string; updates?: ProjectUpdate[] };
 type Project = {
   id: string; name: string; description: string; color: string;
   subProjects: SubProject[]; tasks: ProjectTask[]; notes: ProjectNote[];
@@ -109,9 +109,11 @@ export default function ProjectsPage() {
 
   function addProjectUpdate() {
     const text = updateInput.trim();
-    if (!text || !project || selectedSub) return;
+    if (!text || !project) return;
     const update: ProjectUpdate = { id: generateId(), text, createdAt: new Date().toISOString() };
-    save(prev => prev.map(p => p.id === selectedProject ? { ...p, updates: [update, ...(p.updates || [])] } : p));
+    save(prev => prev.map(p => p.id !== selectedProject ? p : selectedSub
+      ? { ...p, subProjects: p.subProjects.map(sp => sp.id === selectedSub ? { ...sp, updates: [update, ...(sp.updates || [])] } : sp) }
+      : { ...p, updates: [update, ...(p.updates || [])] }));
     setUpdateInput("");
     notify("Actualización agregada");
   }
@@ -177,11 +179,22 @@ export default function ProjectsPage() {
   }
 
   function toggleTask(taskId: string) {
-    if (selectedSub) {
-      save(prev => prev.map(p => p.id === selectedProject ? { ...p, subProjects: p.subProjects.map(sp => sp.id === selectedSub ? { ...sp, tasks: sp.tasks.map(t => t.id === taskId ? { ...t, done: !t.done } : t) } : sp) } : p));
-    } else {
-      save(prev => prev.map(p => p.id === selectedProject ? { ...p, tasks: p.tasks.map(t => t.id === taskId ? { ...t, done: !t.done } : t) } : p));
-    }
+    save(prev => prev.map(p => {
+      if (p.id !== selectedProject) return p;
+      const sub = selectedSub ? p.subProjects.find(sp => sp.id === selectedSub) : undefined;
+      const task = sub?.tasks.find(t => t.id === taskId) || (!selectedSub ? p.tasks.find(t => t.id === taskId) : undefined);
+      if (!task) return p;
+      const completed = !task.done;
+      const scope = selectedSub && sub ? `${sub.name}: ` : "";
+      const update: ProjectUpdate | null = completed ? { id: generateId(), text: `${scope}Tarea completada: ${task.title}`, createdAt: new Date().toISOString() } : null;
+      const next = selectedSub
+        ? { ...p, subProjects: p.subProjects.map(sp => sp.id === selectedSub ? { ...sp, tasks: sp.tasks.map(t => t.id === taskId ? { ...t, done: completed } : t) } : sp) }
+        : { ...p, tasks: p.tasks.map(t => t.id === taskId ? { ...t, done: completed } : t) };
+      if (!update) return next;
+      return selectedSub && sub
+        ? { ...next, subProjects: next.subProjects.map(sp => sp.id === selectedSub ? { ...sp, updates: [update, ...(sp.updates || [])] } : sp) }
+        : { ...next, updates: [update, ...(p.updates || [])] };
+    }));
   }
 
   function deleteTask(taskId: string) {
@@ -414,6 +427,13 @@ export default function ProjectsPage() {
               </div>
             </div>
 
+            {!selectedSub && (() => {
+              const total = project.tasks.length + project.subProjects.reduce((sum, sp) => sum + sp.tasks.length, 0);
+              const done = project.tasks.filter(t => t.done).length + project.subProjects.reduce((sum, sp) => sum + sp.tasks.filter(t => t.done).length, 0);
+              const percent = total ? Math.round(done / total * 100) : 0;
+              return <div className="mb-4 rounded-xl border bg-white p-4"><div className="mb-2 flex justify-between text-sm"><strong>Progreso del proyecto</strong><span>{percent}% · {done}/{total} tareas</span></div><div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${percent}%` }} /></div></div>;
+            })()}
+
             {/* Sub-projects nav (only at project level) */}
             {!selectedSub && project.subProjects.length > 0 && (
               <div className="mb-4 flex gap-2 flex-wrap">
@@ -446,16 +466,15 @@ export default function ProjectsPage() {
               <button onClick={addMember} disabled={!memberInput.name.trim()} className="rounded bg-brand px-2 py-1 text-xs text-white hover:bg-brand-hover disabled:opacity-50">Agregar</button>
             </div>
 
-            {!selectedSub && (
-              <section className="mb-4 rounded-xl border bg-white p-4">
-                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><FileText className="h-4 w-4 text-brand" />Actualizaciones del proyecto</h2>
+            <section className="mb-4 rounded-xl border bg-white p-4">
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><FileText className="h-4 w-4 text-brand" />Actualizaciones: {currentName}</h2>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <textarea value={updateInput} onChange={e => setUpdateInput(e.target.value)} placeholder="¿Qué se hizo? Escribe un avance, decisión o cambio…" rows={2} className="min-w-0 flex-1 resize-y rounded-lg border px-3 py-2 text-sm focus:border-brand focus:outline-none" />
                   <button type="button" onClick={addProjectUpdate} disabled={!updateInput.trim()} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50"><Plus className="h-4 w-4" />Agregar actualización</button>
                 </div>
-                {(project.updates || []).length > 0 ? (
+                {((selectedSub ? subProject?.updates : project.updates) || []).length > 0 ? (
                   <ol className="mt-3 space-y-2">
-                    {(project.updates || []).map(update => (
+                    {((selectedSub ? subProject?.updates : project.updates) || []).map(update => (
                       <li key={update.id} className="rounded-lg border-l-2 border-brand bg-muted/30 px-3 py-2">
                         <p className="whitespace-pre-wrap text-sm">{update.text}</p>
                         <time className="mt-1 block text-[11px] text-muted-foreground" dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}</time>
@@ -463,8 +482,7 @@ export default function ProjectsPage() {
                     ))}
                   </ol>
                 ) : <p className="mt-2 text-xs text-muted-foreground">Aún no hay actualizaciones registradas.</p>}
-              </section>
-            )}
+            </section>
 
             {/* Custom sections (personalizable) */}
             <div className="space-y-3 mb-4">
