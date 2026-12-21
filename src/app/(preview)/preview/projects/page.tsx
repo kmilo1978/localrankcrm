@@ -516,7 +516,7 @@ export default function ProjectsPage() {
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <textarea value={updateInput} onChange={e => setUpdateInput(e.target.value)} placeholder="¿Qué se hizo? Escribe un avance, decisión o cambio…" rows={2} className="min-w-0 flex-1 resize-y rounded-lg border px-3 py-2 text-sm focus:border-brand focus:outline-none" />
-                  <button type="button" onClick={addProjectUpdate} disabled={!updateInput.trim()} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50"><Plus className="h-4 w-4" />Agregar actualización</button>
+                  <button type="button" onClick={() => addProjectUpdate("done")} disabled={!updateInput.trim()} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50"><Plus className="h-4 w-4" />Agregar actualización</button>
                 </div>
                 {((selectedSub ? subProject?.updates : project.updates) || []).length > 0 ? (
                   <ol className="mt-3 space-y-2">
