@@ -30,6 +30,7 @@ function DeferredInput({ value, onCommit, className, placeholder }: { value: str
 }
 
 type ProjectNote = { id: string; text: string; author: string; date: string };
+type ProjectUpdate = { id: string; text: string; createdAt: string };
 type ProjectTask = { id: string; title: string; done: boolean; assignee: string };
 type ProjectSection = { id: string; title: string; content: string; type: "text" | "list" | "link" };
 type ProjectFile = { id: string; name: string; data: string; addedAt: string };
@@ -40,6 +41,7 @@ type Project = {
   subProjects: SubProject[]; tasks: ProjectTask[]; notes: ProjectNote[];
   sections: ProjectSection[]; files: ProjectFile[]; team: TeamMember[];
   createdAt: string;
+  updates?: ProjectUpdate[];
 };
 
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899", "#f97316"];
@@ -76,6 +78,7 @@ export default function ProjectsPage() {
   const [form, setForm] = useState({ name: "", description: "", color: COLORS[0]! });
   const [taskInput, setTaskInput] = useState("");
   const [noteInput, setNoteInput] = useState("");
+  const [updateInput, setUpdateInput] = useState("");
   const [sectionForm, setSectionForm] = useState({ title: "", content: "", type: "text" as ProjectSection["type"] });
   const [showAddSection, setShowAddSection] = useState(false);
   const [memberInput, setMemberInput] = useState({ name: "", role: "" });
@@ -103,6 +106,15 @@ export default function ProjectsPage() {
     save(prev => prev.map(p => p.id === selectedProject ? mutate(p, selectedSub) : p));
   }
   function notify(m: string) { setToast(m); setTimeout(() => setToast(""), 2500); }
+
+  function addProjectUpdate() {
+    const text = updateInput.trim();
+    if (!text || !project || selectedSub) return;
+    const update: ProjectUpdate = { id: generateId(), text, createdAt: new Date().toISOString() };
+    save(prev => prev.map(p => p.id === selectedProject ? { ...p, updates: [update, ...(p.updates || [])] } : p));
+    setUpdateInput("");
+    notify("Actualización agregada");
+  }
 
   const project = projects.find(p => p.id === selectedProject);
   const subProject = project?.subProjects.find(sp => sp.id === selectedSub);
@@ -433,6 +445,26 @@ export default function ProjectsPage() {
               <input value={memberInput.role} onChange={e => setMemberInput({...memberInput, role: e.target.value})} placeholder="Rol" className="rounded border px-2 py-1 text-xs w-24 focus:border-brand focus:outline-none" />
               <button onClick={addMember} disabled={!memberInput.name.trim()} className="rounded bg-brand px-2 py-1 text-xs text-white hover:bg-brand-hover disabled:opacity-50">Agregar</button>
             </div>
+
+            {!selectedSub && (
+              <section className="mb-4 rounded-xl border bg-white p-4">
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><FileText className="h-4 w-4 text-brand" />Actualizaciones del proyecto</h2>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <textarea value={updateInput} onChange={e => setUpdateInput(e.target.value)} placeholder="¿Qué se hizo? Escribe un avance, decisión o cambio…" rows={2} className="min-w-0 flex-1 resize-y rounded-lg border px-3 py-2 text-sm focus:border-brand focus:outline-none" />
+                  <button type="button" onClick={addProjectUpdate} disabled={!updateInput.trim()} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50"><Plus className="h-4 w-4" />Agregar actualización</button>
+                </div>
+                {(project.updates || []).length > 0 ? (
+                  <ol className="mt-3 space-y-2">
+                    {(project.updates || []).map(update => (
+                      <li key={update.id} className="rounded-lg border-l-2 border-brand bg-muted/30 px-3 py-2">
+                        <p className="whitespace-pre-wrap text-sm">{update.text}</p>
+                        <time className="mt-1 block text-[11px] text-muted-foreground" dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}</time>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="mt-2 text-xs text-muted-foreground">Aún no hay actualizaciones registradas.</p>}
+              </section>
+            )}
 
             {/* Custom sections (personalizable) */}
             <div className="space-y-3 mb-4">

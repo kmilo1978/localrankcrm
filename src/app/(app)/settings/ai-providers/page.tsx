@@ -578,7 +578,31 @@ export default function AIProvidersPage() {
                       )}
                     </div>
 
-                    {provider.modelOptions ? (
+                    {provider.id === "anthropic" ? (
+                      <div className="space-y-2">
+                        <select
+                          aria-label="Seleccionar modelo de Claude"
+                          value={provider.models.includes(config.model) ? config.model : "__custom__"}
+                          onChange={(e) => {
+                            updateConfig(provider.id, "model", e.target.value === "__custom__" ? "" : e.target.value);
+                          }}
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+                        >
+                          {provider.models.map((model) => (
+                            <option key={model} value={model}>{model}</option>
+                          ))}
+                          <option value="__custom__">Otro modelo personalizado…</option>
+                        </select>
+                        {!provider.models.includes(config.model) && (
+                          <input
+                            value={config.model}
+                            onChange={(e) => updateConfig(provider.id, "model", e.target.value)}
+                            placeholder="ID personalizado de Claude"
+                            className="w-full rounded-md border bg-background px-3 py-1.5 font-mono text-xs focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+                          />
+                        )}
+                      </div>
+                    ) : provider.modelOptions ? (
                       <div className="space-y-2">
                         <select
                           value={
