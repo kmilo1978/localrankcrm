@@ -22,6 +22,7 @@ import { DeadlineAlertsWidget } from "@/components/deadline-alerts-widget";
 import { FocusRadarWidget } from "@/components/focus-radar-widget";
 import { DailyCheckinWidget } from "@/components/daily-checkin-widget";
 import { ProjectsDashboardWidget } from "@/components/projects-dashboard-widget";
+import { MaddDashboardCard } from "@/components/madd-dashboard-card";
 
 type Contact = {
   id: string;
@@ -418,6 +419,8 @@ export default function DashboardPage() {
 
         {/* Proyectos del módulo Proyectos fijados en el Dashboard */}
         <ProjectsDashboardWidget href={`${prefix}/projects`} />
+
+        <MaddDashboardCard />
 
         {/* Enfoque diario + Récord del mes */}
         <DailyCheckinWidget />

@@ -63,6 +63,8 @@ export interface DevelopmentItem {
   competitors?: DevelopmentCompetitor[]; // competencia identificada
   startDate?: string; // YYYY-MM-DD inicio del desarrollo (por defecto: fecha de creación)
   deadline?: string; // YYYY-MM-DD fecha máxima para terminar
+  maddAssigned?: boolean;
+  maddTemplate?: "express" | "pro";
   scale: DevelopmentScale;
   kind: DevelopmentKind;
   showOnDashboard: boolean;

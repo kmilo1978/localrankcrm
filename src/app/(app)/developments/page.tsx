@@ -66,6 +66,8 @@ interface PauseGateState {
 
 interface FormState {
   id?: string;
+  maddAssigned: boolean;
+  maddTemplate: "express" | "pro";
   name: string;
   description: string;
   category: string;
@@ -119,6 +121,8 @@ const MOOD_OPTIONS = [
 ];
 
 const EMPTY_FORM: FormState = {
+  maddAssigned: false,
+  maddTemplate: "pro",
   name: "",
   description: "",
   category: "",
@@ -439,6 +443,8 @@ export default function DevelopmentsPage() {
     setProjectAgentError(null);
     setForm({
       id: item.id,
+      maddAssigned: item.maddAssigned ?? false,
+      maddTemplate: item.maddTemplate ?? "pro",
       name: item.name,
       description: item.description,
       category: item.category,
@@ -510,6 +516,8 @@ export default function DevelopmentsPage() {
               competitors: form.competitors.filter((c) => c.name.trim()),
               startDate: form.startDate,
               deadline: form.deadline,
+              maddAssigned: form.maddAssigned,
+              maddTemplate: form.maddTemplate,
               lastTouchedAt: now,
               updatedAt: now,
             }
@@ -542,6 +550,8 @@ export default function DevelopmentsPage() {
         competitors: form.competitors.filter((c) => c.name.trim()),
         startDate: form.startDate,
         deadline: form.deadline,
+        maddAssigned: form.maddAssigned,
+        maddTemplate: form.maddTemplate,
       });
       commit([created, ...items]);
       setExpandedId(created.id);
@@ -1381,6 +1391,7 @@ export default function DevelopmentsPage() {
                       <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
                         {item.category || "Sin categoría"}
                       </span>
+                      {item.maddAssigned && <a href="/madd" className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">MADD {item.maddTemplate === "express" ? "Express" : "Pro"} · checklist</a>}
                       {item.mood && (() => {
                         const foundMood = MOOD_OPTIONS.find((m) => m.id === item.mood);
                         return foundMood ? (
@@ -2048,6 +2059,18 @@ export default function DevelopmentsPage() {
               </button>
             </div>
             <form onSubmit={handleSaveForm} className="space-y-4">
+              {!form.id && /software|desarrollo|programaci[oó]n|aplicaci[oó]n|\bapp\b|plataforma|sistema|web|crm|saas|frontend|backend/i.test(`${form.name} ${form.description} ${form.category}`) && <aside className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3" aria-label="Recordatorio de metodología MADD">
+                <h3 className="text-xs font-bold text-indigo-950">Antes de comenzar tu desarrollo</h3>
+                <p className="mt-1 text-xs leading-relaxed text-indigo-900">Recuerda consultar la metodología MADD para organizar correctamente la conceptualización, el diseño, la programación, las auditorías y la arquitectura de tu proyecto.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <a href="/madd" target="_blank" rel="noreferrer" className="rounded-md bg-indigo-700 px-2.5 py-1.5 text-[11px] font-semibold text-white">Consultar metodología MADD</a>
+                  <a href="/madd?view=visual&doc=backend" target="_blank" rel="noreferrer" className="rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">Abrir guía visual HTML</a>
+                  <a href="/madd?tab=assistant" target="_blank" rel="noreferrer" className="rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">Hablar con el agente</a>
+                  <a href="/madd" target="_blank" rel="noreferrer" className="rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">Seguir checklist MADD</a>
+                </div>
+                <label className="mt-2 flex cursor-pointer items-start gap-2 border-t border-indigo-100 pt-2 text-[11px] text-indigo-950"><input type="checkbox" checked={form.maddAssigned} onChange={event => setForm({ ...form, maddAssigned: event.target.checked })} className="mt-0.5 accent-indigo-700" /><span><strong>Asignar metodología MADD al proyecto</strong><span className="mt-1 block text-indigo-800">Vincula la guía y el checklist manual a este desarrollo. El avance se confirmará con tu checklist.</span></span></label>
+                {form.maddAssigned && <select aria-label="Plantilla MADD" value={form.maddTemplate} onChange={event => setForm({ ...form, maddTemplate: event.target.value as "express" | "pro" })} className="mt-2 rounded-md border border-indigo-200 bg-white px-2 py-1.5 text-[11px]"><option value="express">MADD Express</option><option value="pro">MADD Pro</option></select>}
+              </aside>}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label className="text-xs font-semibold text-slate-700">Nombre *</label>
@@ -2496,6 +2519,7 @@ export default function DevelopmentsPage() {
               >
                 Guardar la idea nueva en Estacionamiento (sin distraerme)
               </button>
+              <a href="/madd" className="flex w-full items-center justify-center rounded-xl bg-blue-700 px-3 py-2.5 text-sm font-bold text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">MADD</a>
               <button
                 type="button"
                 onClick={() => {

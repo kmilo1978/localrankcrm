@@ -33,6 +33,7 @@ import {
   Linkedin,
   LogOut,
   Mail,
+  BookOpenCheck,
   Menu,
   MessageSquare,
   Pin,
@@ -113,6 +114,7 @@ const NAV_CATEGORIES: NavCategory[] = [
   ]},
   { label: "Operación", items: [
     { href: "/developments", label: "Desarrollos", icon: Layers },
+    { href: "/madd", label: "Metodología MADD", icon: BookOpenCheck },
     { href: "/projects", label: "Proyectos", icon: FolderKanban },
     { href: "/checklists", label: "Checklists", icon: CircleCheckBig },
     { href: "/reminders", label: "Recordatorios", icon: Clock },
