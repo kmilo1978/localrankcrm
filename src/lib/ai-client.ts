@@ -91,59 +91,45 @@ function buildEndpointUrl(baseUrl: string, providerId?: string): string {
   return `${normalized}/v1/chat/completions`;
 }
 
+/** Return configured providers in rotation order without combining their credentials. */
+export function getConfiguredClientAiConfigs(): ClientAiConfig[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const defaultModel = localStorage.getItem("localrank_default_ai_model")?.trim() || "";
+    const providersRaw = localStorage.getItem("localrank_ai_providers");
+    const parsed = providersRaw ? JSON.parse(providersRaw) as Record<string, StoredProviderEntry> : {};
+    const configs: ClientAiConfig[] = [];
+    const seen = new Set<string>();
+    const add = (providerId: string, cfg: StoredProviderEntry, fallbackBaseUrl = "https://openrouter.ai/api/v1") => {
+      const apiKey = cfg.apiKey?.trim() || "";
+      if (apiKey.length <= 10) return;
+      const baseUrl = normalizeBaseUrl(cfg.baseUrl || fallbackBaseUrl, providerId);
+      const fingerprint = `${providerId}|${baseUrl}|${apiKey}`;
+      if (seen.has(fingerprint)) return;
+      seen.add(fingerprint);
+      configs.push({ providerId, apiKey, baseUrl, model: cfg.model?.trim() || defaultModel || "openai/gpt-4o-mini" });
+    };
+
+    const directKey = localStorage.getItem("localrank_openrouter_key")?.trim();
+    // Rotate enabled providers plus the quick OpenRouter key when it is configured.
+    for (const [id, cfg] of Object.entries(parsed)) if (cfg?.enabled) add(id, cfg);
+    if (directKey && directKey.length > 10) add("openrouter", { apiKey: directKey }, "https://openrouter.ai/api/v1");
+    if (configs.length > 0) return configs;
+
+    // Keep existing setups working when users have not enabled a provider switch.
+    for (const [id, cfg] of Object.entries(parsed)) add(id, cfg);
+    return configs;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Obtiene la configuración activa completa (clave, URL base y modelo) del MISMO proveedor,
  * evitando mezclar la API key de un proveedor con la URL de otro.
  */
 export function getActiveClientAiConfig(): ClientAiConfig | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const defaultModel = localStorage.getItem("localrank_default_ai_model")?.trim() || "";
-    const providersRaw = localStorage.getItem("localrank_ai_providers");
-    if (providersRaw) {
-      const parsed = JSON.parse(providersRaw) as Record<string, StoredProviderEntry>;
-      // 1. Proveedor habilitado explícitamente con API key
-      for (const [id, cfg] of Object.entries(parsed)) {
-        if (cfg?.enabled && cfg.apiKey && cfg.apiKey.trim().length > 10) {
-          return {
-            providerId: id,
-            apiKey: cfg.apiKey.trim(),
-            baseUrl: normalizeBaseUrl(cfg.baseUrl || "https://openrouter.ai/api/v1", id),
-            model: cfg.model?.trim() || defaultModel || "openai/gpt-4o-mini",
-          };
-        }
-      }
-    }
-
-    // 2. Clave rápida de OpenRouter (desde Constructor IA)
-    const directKey = localStorage.getItem("localrank_openrouter_key")?.trim();
-    if (directKey && directKey.length > 10) {
-      return {
-        providerId: "openrouter",
-        apiKey: directKey,
-        baseUrl: "https://openrouter.ai/api/v1",
-        model: defaultModel || "openai/gpt-4o-mini",
-      };
-    }
-
-    // 3. Proveedor con clave guardada aunque no tenga el switch encendido
-    if (providersRaw) {
-      const parsed = JSON.parse(providersRaw) as Record<string, StoredProviderEntry>;
-      for (const [id, cfg] of Object.entries(parsed)) {
-        if (cfg?.apiKey && cfg.apiKey.trim().length > 10) {
-          return {
-            providerId: id,
-            apiKey: cfg.apiKey.trim(),
-            baseUrl: normalizeBaseUrl(cfg.baseUrl || "https://openrouter.ai/api/v1", id),
-            model: cfg.model?.trim() || defaultModel || "openai/gpt-4o-mini",
-          };
-        }
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return getConfiguredClientAiConfigs()[0] || null;
 }
 
 /** Check if AI is configured locally in the browser */
@@ -212,15 +198,7 @@ async function callViaServer(
   return data?.text || "[Sin respuesta de la IA]";
 }
 
-/** Call configured AI provider (client key or server env fallback) */
-export async function callAI(messages: AiMessage[], model?: string): Promise<string> {
-  const config = getActiveClientAiConfig();
-
-  // Sin clave en navegador: delega al servidor (/api/ai/complete usa process.env)
-  if (!config) {
-    return callViaServer(messages, model, null);
-  }
-
+async function callConfiguredAiProvider(messages: AiMessage[], config: ClientAiConfig, model?: string): Promise<string> {
   // Anthropic bloquea CORS en navegador y usa /v1/messages: enrutar siempre por servidor
   if (config.providerId === "anthropic" || config.baseUrl.includes("api.anthropic.com")) {
     return callViaServer(messages, model || config.model, config);
@@ -264,6 +242,39 @@ export async function callAI(messages: AiMessage[], model?: string): Promise<str
     // Si el proveedor bloquea CORS desde el navegador, reintentar vía backend del CRM
     return callViaServer(messages, chosenModel, config);
   }
+}
+
+/** Try enabled providers in round-robin order, failing over when one is out of credits or unavailable. */
+export async function callAI(messages: AiMessage[], model?: string): Promise<string> {
+  const configs = getConfiguredClientAiConfigs();
+
+  // Sin claves locales: delega al servidor (/api/ai/complete usa process.env).
+  if (configs.length === 0) return callViaServer(messages, model, null);
+
+  let startIndex = 0;
+  try {
+    const storedIndex = Number(localStorage.getItem("localrank_ai_rotation_index"));
+    if (Number.isFinite(storedIndex) && storedIndex >= 0) startIndex = storedIndex % configs.length;
+  } catch {}
+
+  const failures: string[] = [];
+  for (let offset = 0; offset < configs.length; offset++) {
+    const index = (startIndex + offset) % configs.length;
+    const config = configs[index]!;
+    const result = await callConfiguredAiProvider(messages, config, offset === 0 ? model : undefined);
+    const providerFailed = result.startsWith("[Error IA]") || result.startsWith("[IA no conectada]") || result.startsWith("[Sin respuesta de la IA]");
+    if (!providerFailed) {
+      try { localStorage.setItem("localrank_ai_rotation_index", String((index + 1) % configs.length)); } catch {}
+      return result;
+    }
+    failures.push(`${config.providerId}: ${result}`);
+  }
+
+  try { localStorage.setItem("localrank_ai_rotation_index", String((startIndex + 1) % configs.length)); } catch {}
+  if (failures.length > 0 && failures.every((failure) => failure.includes("[Error IA] 402"))) {
+    return `[Error IA] Los proveedores habilitados agotaron sus créditos. Revisa Google AI Studio, OpenRouter o NVIDIA en Ajustes → IA / APIs, o habilita otro proveedor con clave disponible. Probé: ${failures.join(" | ")}`;
+  }
+  return failures[failures.length - 1] || "[Error IA] Ningún proveedor de IA disponible.";
 }
 
 /** Generate CRM-specific AI response with full context */
