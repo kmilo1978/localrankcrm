@@ -2064,7 +2064,7 @@ export default function DevelopmentsPage() {
                 <p className="mt-1 text-xs leading-relaxed text-indigo-900">Recuerda consultar la metodología MADD para organizar correctamente la conceptualización, el diseño, la programación, las auditorías y la arquitectura de tu proyecto.</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <a href="/madd" target="_blank" rel="noreferrer" className="rounded-md bg-indigo-700 px-2.5 py-1.5 text-[11px] font-semibold text-white">Consultar metodología MADD</a>
-                  <a href="/madd?view=visual&doc=backend" target="_blank" rel="noreferrer" className="rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">Abrir guía visual HTML</a>
+                  <a href="/madd/MADD_Backend_Guia_Visual.html" target="_blank" rel="noreferrer" className="rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">Abrir guía visual HTML</a>
                   <a href="/madd?tab=assistant" target="_blank" rel="noreferrer" className="rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">Hablar con el agente</a>
                   <a href="/madd" target="_blank" rel="noreferrer" className="rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800">Seguir checklist MADD</a>
                 </div>
