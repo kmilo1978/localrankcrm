@@ -3,7 +3,6 @@ import { useState, useEffect, useRef } from "react";
 import { Bot, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Circle, Copy, Edit3, FileText, FolderKanban, FolderPlus, ImagePlus, Paperclip, Plus, Send, Trash2, UserPlus, Users, X } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { pushUndo } from "@/lib/undo-store";
-import { openImagePicker } from "@/lib/image-upload";
 import { RichEditor } from "@/components/rich-editor";
 
 /**
@@ -93,6 +92,9 @@ export default function ProjectsPage() {
   const [aiResponse, setAiResponse] = useState("");
   const [activeTab, setActiveTab] = useState<"tasks" | "sections" | "files" | "team" | "notes" | "ai">("tasks");
   const [toast, setToast] = useState("");
+  const [previewFile, setPreviewFile] = useState<ProjectFile | null>(null);
+  const [previewText, setPreviewText] = useState("");
+  const [previewError, setPreviewError] = useState("");
   const [editingProject, setEditingProject] = useState(false);
   const [editProjectForm, setEditProjectForm] = useState({ name: "", description: "", color: "" });
   const [projectSearch, setProjectSearch] = useState("");
@@ -297,24 +299,49 @@ export default function ProjectsPage() {
   async function addFile() {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const data = e.target?.result as string;
-        const pFile: ProjectFile = { id: generateId(), name: file.name, data, addedAt: new Date().toISOString().split("T")[0]! };
+    input.multiple = true;
+    input.accept = "image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.json,.md,.markdown,.html,.htm";
+    input.onchange = async () => {
+      const files = Array.from(input.files || []);
+      if (!files.length) return;
+      try {
+        const newFiles = await Promise.all(files.map(file => new Promise<ProjectFile>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error(`No se pudo leer ${file.name}`));
+          reader.onload = () => resolve({ id: generateId(), name: file.name, data: String(reader.result || ""), addedAt: new Date().toISOString().split("T")[0]! });
+          reader.readAsDataURL(file);
+        })));
         if (selectedSub) {
-          save(prev => prev.map(p => p.id === selectedProject ? { ...p, subProjects: p.subProjects.map(sp => sp.id === selectedSub ? { ...sp, files: [...sp.files, pFile] } : sp) } : p));
+          save(prev => prev.map(p => p.id === selectedProject ? { ...p, subProjects: p.subProjects.map(sp => sp.id === selectedSub ? { ...sp, files: [...sp.files, ...newFiles] } : sp) } : p));
         } else {
-          save(prev => prev.map(p => p.id === selectedProject ? { ...p, files: [...p.files, pFile] } : p));
+          save(prev => prev.map(p => p.id === selectedProject ? { ...p, files: [...p.files, ...newFiles] } : p));
         }
-        notify("Archivo agregado");
-      };
-      reader.readAsDataURL(file);
+        notify(`${newFiles.length} archivo(s) agregado(s)`);
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "No se pudo leer el archivo");
+      }
     };
     input.click();
+  }
+
+  async function openProjectFile(file: ProjectFile) {
+    setPreviewFile(file);
+    setPreviewText("");
+    setPreviewError("");
+    const extension = file.name.split(".").pop()?.toLowerCase() || "";
+    const textExtensions = ["md", "markdown", "txt", "csv", "json", "html", "htm"];
+    if (!file.data) {
+      setPreviewError("Este archivo antiguo solo guardó el nombre y no tiene contenido para abrir. Vuelve a subirlo para guardarlo.");
+      return;
+    }
+    if (textExtensions.includes(extension)) {
+      try {
+        const response = await fetch(file.data);
+        setPreviewText(await response.text());
+      } catch {
+        setPreviewError("No se pudo abrir este archivo.");
+      }
+    }
   }
 
   function deleteFile(fileId: string) {
@@ -601,10 +628,13 @@ export default function ProjectsPage() {
               {currentFiles.length > 0 && (
                 <div className="flex gap-2 flex-wrap">
                   {currentFiles.map(f => (
-                    <div key={f.id} className="group relative rounded border p-1.5 w-20">
-                      {f.data ? <img src={f.data} alt={f.name} className="w-full h-14 object-cover rounded" /> : <Paperclip className="h-6 w-6 mx-auto text-muted-foreground" />}
-                      <p className="text-[8px] truncate mt-0.5">{f.name}</p>
-                      <button onClick={() => deleteFile(f.id)} className="absolute -top-1 -right-1 opacity-0 group-hover:opacity-100 rounded-full bg-red-500 text-white p-0.5"><X className="h-2 w-2" /></button>
+                    <div key={f.id} className="group relative w-28 rounded border bg-white p-1.5">
+                      <button type="button" onClick={() => void openProjectFile(f)} className="flex w-full flex-col items-center rounded p-1 text-center hover:bg-gray-50" title={`Abrir ${f.name}`}>
+                        {f.data.startsWith("data:image/") ? <img src={f.data} alt={f.name} className="h-14 w-full rounded object-cover" /> : <FileText className="mx-auto h-8 w-8 text-brand" />}
+                        <span className="mt-1 w-full truncate text-[9px]">{f.name}</span>
+                        <span className="mt-0.5 text-[9px] font-medium text-brand">Abrir</span>
+                      </button>
+                      <button type="button" onClick={() => deleteFile(f.id)} aria-label={`Borrar ${f.name}`} className="absolute right-0.5 top-0.5 rounded-full bg-red-500 p-1 text-white"><X className="h-2.5 w-2.5" /></button>
                     </div>
                   ))}
                 </div>
@@ -676,6 +706,33 @@ export default function ProjectsPage() {
           </div>
         </div>
       )}
+
+      {previewFile && (() => {
+        const extension = previewFile.name.split(".").pop()?.toLowerCase() || "";
+        const isImage = previewFile.data.startsWith("data:image/");
+        const isHtml = extension === "html" || extension === "htm";
+        const isPdf = extension === "pdf";
+        const isText = ["md", "markdown", "txt", "csv", "json"].includes(extension);
+        return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 md:p-6" role="dialog" aria-modal="true" aria-label={`Vista previa de ${previewFile.name}`} onClick={() => setPreviewFile(null)}>
+          <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border bg-white" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+              <div className="min-w-0"><h2 className="truncate text-sm font-semibold">{previewFile.name}</h2><p className="text-[10px] text-muted-foreground">Vista previa del archivo</p></div>
+              <div className="flex shrink-0 items-center gap-2">
+                {previewFile.data && <a href={previewFile.data} download={previewFile.name} className="rounded border px-2.5 py-1.5 text-xs hover:bg-gray-50">Descargar</a>}
+                <button type="button" onClick={() => setPreviewFile(null)} aria-label="Cerrar vista previa" className="rounded p-1.5 hover:bg-gray-100"><X className="h-4 w-4" /></button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto bg-slate-50 p-3 md:p-5">
+              {previewError ? <p className="rounded border bg-white p-4 text-sm text-slate-600">{previewError}</p>
+                : isImage ? <img src={previewFile.data} alt={previewFile.name} className="mx-auto max-h-[75dvh] max-w-full object-contain" />
+                : isHtml ? <iframe title={`Vista previa de ${previewFile.name}`} srcDoc={previewText} sandbox="" className="h-[72dvh] w-full rounded border bg-white" />
+                : isPdf ? <iframe title={`Vista previa de ${previewFile.name}`} src={previewFile.data} sandbox="allow-same-origin" className="h-[72dvh] w-full rounded border bg-white" />
+                : isText ? <pre className="min-h-full whitespace-pre-wrap break-words rounded border bg-white p-4 text-xs leading-relaxed text-slate-800">{previewText}</pre>
+                : <div className="rounded border bg-white p-5 text-sm text-slate-600">Este formato se puede descargar, pero no tiene vista previa en el CRM.</div>}
+            </div>
+          </div>
+        </div>;
+      })()}
 
       {toast && <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">{toast}</div>}
     </div>
