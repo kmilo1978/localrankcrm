@@ -61,6 +61,38 @@ export function loadFromStorage<T>(key: string, defaultValue: T): T {
   }
 }
 
+/** Validate stored JSON without ever deleting the original value. Invalid data is
+ * copied to a recovery key before the caller receives its fallback. */
+export function loadValidatedFromStorage<T>(key: string, defaultValue: T, schema: z.ZodType<T, z.ZodTypeDef, any>): T {
+  if (typeof window === "undefined") return defaultValue;
+  const fullKey = buildKey(key);
+  try {
+    const raw = localStorage.getItem(fullKey);
+    if (raw === null) return loadFromStorage(key, defaultValue);
+    let value: unknown;
+    try { value = JSON.parse(raw) as unknown; }
+    catch {
+      preserveInvalidStorage(fullKey, raw);
+      return defaultValue;
+    }
+    const result = schema.safeParse(value);
+    if (result.success) return result.data;
+    preserveInvalidStorage(fullKey, raw);
+    return defaultValue;
+  } catch {
+    return defaultValue;
+  }
+}
+
+function preserveInvalidStorage(fullKey: string, raw: string): void {
+  try {
+    const archiveKey = `${fullKey}__recovery_${Date.now()}`;
+    if (localStorage.getItem(archiveKey) === null) localStorage.setItem(archiveKey, raw);
+  } catch {
+    // Keep the original source value untouched if storage is unavailable/full.
+  }
+}
+
 export function saveToStorage<T>(key: string, value: T): void {
   if (typeof window === "undefined") return;
   try {
@@ -113,3 +145,4 @@ export function importAllData(data: Record<string, unknown>): void {
     }
   });
 }
+import { z } from "zod";

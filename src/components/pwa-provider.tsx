@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Smartphone, X } from "lucide-react";
+import { Download, RefreshCw, Smartphone, X } from "lucide-react";
+import { exportLocalBackupFile, reportClientError } from "@/lib/client-error-report";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -25,14 +26,74 @@ function detectPlatform(): "android" | "desktop" {
  * (Android Chrome/Edge y navegadores de escritorio compatibles).
  */
 export function PwaProvider() {
+  const [updateRegistration, setUpdateRegistration] = useState<ServiceWorkerRegistration | null>(null);
+  const [recoveryNeeded, setRecoveryNeeded] = useState(false);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let registration: ServiceWorkerRegistration | null = null;
+    let disposed = false;
+    const build = process.env.NEXT_PUBLIC_DEPLOYMENT_VERSION || "local";
+    const hadController = "serviceWorker" in navigator && Boolean(navigator.serviceWorker.controller);
+    const reloadKey = `localrank_sw_reloaded_${build}`;
+    const checkForUpdates = () => { void registration?.update().catch(() => undefined); };
+    const onControllerChange = () => {
+      if (!hadController) return;
+      try {
+        if (sessionStorage.getItem(reloadKey) === "1") return;
+        sessionStorage.setItem(reloadKey, "1");
+      } catch {}
+      window.location.reload();
+    };
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        // Silencioso en entornos sin soporte SW
-      });
+      navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+      const scriptUrl = `/sw.js?v=${encodeURIComponent(build)}`;
+      void navigator.serviceWorker.register(scriptUrl, { updateViaCache: "none" }).then((result) => {
+        if (disposed) return;
+        registration = result;
+        if (result.waiting && navigator.serviceWorker.controller) setUpdateRegistration(result);
+        result.addEventListener("updatefound", () => {
+          const installing = result.installing;
+          installing?.addEventListener("statechange", () => {
+            if (installing.state === "installed" && navigator.serviceWorker.controller && result.waiting) setUpdateRegistration(result);
+          });
+        });
+        checkForUpdates();
+      }).catch(() => undefined);
     }
+
+    const chunkKey = `localrank_chunk_retry_${build}`;
+    const isChunkFailure = (value: unknown) => {
+      const text = value instanceof Error ? `${value.name} ${value.message}` : String(value || "");
+      return /ChunkLoadError|Loading chunk .* failed|Failed to fetch dynamically imported module|Importing a module script failed|CSS_CHUNK_LOAD_FAILED/i.test(text);
+    };
+    const recoverChunk = (value: unknown) => {
+      if (!isChunkFailure(value)) return;
+      reportClientError(value, "chunk-loader");
+      try {
+        if (sessionStorage.getItem(chunkKey) === "1") { setRecoveryNeeded(true); return; }
+        sessionStorage.setItem(chunkKey, "1");
+      } catch {
+        setRecoveryNeeded(true);
+        return;
+      }
+      void registration?.update().catch(() => undefined).finally(() => window.location.reload());
+      if (!registration) window.location.reload();
+    };
+    const onRuntimeError = (event: ErrorEvent) => {
+      reportClientError(event.error || event.message, "window");
+      recoverChunk(event.error || event.message);
+    };
+    const onRejected = (event: PromiseRejectionEvent) => {
+      reportClientError(event.reason, "promise");
+      recoverChunk(event.reason);
+    };
+    window.addEventListener("error", onRuntimeError);
+    window.addEventListener("unhandledrejection", onRejected);
+    window.addEventListener("focus", checkForUpdates);
+    document.addEventListener("visibilitychange", checkForUpdates);
+    const interval = window.setInterval(checkForUpdates, 5 * 60 * 1000);
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -48,12 +109,32 @@ export function PwaProvider() {
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
+      disposed = true;
+      window.clearInterval(interval);
+      window.removeEventListener("error", onRuntimeError);
+      window.removeEventListener("unhandledrejection", onRejected);
+      window.removeEventListener("focus", checkForUpdates);
+      document.removeEventListener("visibilitychange", checkForUpdates);
+      if ("serviceWorker" in navigator) navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
-  return null;
+  return updateRegistration || recoveryNeeded ? <div role="status" className="fixed inset-x-3 bottom-20 z-[120] mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-white p-3 text-xs text-slate-800 md:bottom-4">
+    <span className="font-medium">{recoveryNeeded ? "No se pudo cargar un recurso de la aplicación." : "Hay una actualización de LocalRank CRM."}</span>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={exportLocalBackupFile} className="rounded-lg border px-2.5 py-1.5">Exportar respaldo</button>
+      <button type="button" onClick={() => {
+        try { sessionStorage.setItem(`localrank_chunk_retry_${process.env.NEXT_PUBLIC_DEPLOYMENT_VERSION || "local"}`, "1"); } catch {}
+        updateRegistration?.waiting?.postMessage({ type: "LOCALRANK_SKIP_WAITING" });
+        void updateRegistration?.update().catch(() => undefined).finally(() => window.location.reload());
+        if (!updateRegistration) window.location.reload();
+      }} className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-2.5 py-1.5 font-semibold text-white"><RefreshCw className="h-3.5 w-3.5" />{recoveryNeeded ? "Actualizar y reintentar" : "Actualizar ahora"}</button>
+      {recoveryNeeded && <button type="button" onClick={() => window.location.reload()} className="rounded-lg border px-2.5 py-1.5">Reintentar</button>}
+      {updateRegistration && <button type="button" onClick={() => setUpdateRegistration(null)} aria-label="Cerrar aviso" className="rounded p-1"><X className="h-3.5 w-3.5" /></button>}
+    </div>
+  </div> : null;
 }
 
 /**

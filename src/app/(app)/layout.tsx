@@ -12,12 +12,13 @@ import { MeetingReminderPopup } from "@/components/meeting-reminder-popup";
 import { ReminderPopup } from "@/components/reminder-popup";
 import { ComposioSync } from "@/components/composio-sync";
 import { DeadlineAlertPopup } from "@/components/deadline-alert-popup";
+import { ClientRecoveryBoundary } from "@/components/client-recovery";
 
 export default function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <ClientRecoveryBoundary module="app"><div className="flex h-screen overflow-hidden bg-background">
       <AppNav branding={DEFAULT_BRANDING} userName="Admin" role="owner" />
       <main className="min-w-0 flex-1 overflow-y-auto pb-16 md:pb-0"><BlurWrapper>{children}</BlurWrapper></main>
       <PwaProvider />
@@ -31,6 +32,6 @@ export default function AppLayout({
       <ReminderPopup />
       <ComposioSync />
       <DeadlineAlertPopup />
-    </div>
+    </div></ClientRecoveryBoundary>
   );
 }

@@ -156,10 +156,15 @@ export function AppNav({
   const [mainHrefs, setMainHrefs] = useState<string[]>(DEFAULT_MAIN_HREFS);
   const [expandedCats, setExpandedCats] = useState<Set<string>>(new Set());
   const [activeWsName, setActiveWsName] = useState("");
+  const [saveSessionEnabled, setSaveSessionEnabled] = useState(false);
   const isPreview = pathname.startsWith("/preview");
   const prefix = isPreview ? "/preview" : "";
 
   // Load workspace name from localStorage
+  useEffect(() => {
+    try { setSaveSessionEnabled(localStorage.getItem("localrank_save_session") === "true"); } catch { setSaveSessionEnabled(false); }
+  }, []);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       // Get active workspace name
@@ -352,13 +357,14 @@ export function AppNav({
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
-            defaultChecked={typeof window !== "undefined" && localStorage.getItem("localrank_save_session") === "true"}
+            checked={saveSessionEnabled}
             onChange={(e) => {
+              setSaveSessionEnabled(e.target.checked);
               if (typeof window !== "undefined") {
-                localStorage.setItem("localrank_save_session", String(e.target.checked));
-                if (e.target.checked) {
-                  localStorage.setItem("localrank_session_saved_at", new Date().toISOString());
-                }
+                try {
+                  localStorage.setItem("localrank_save_session", String(e.target.checked));
+                  if (e.target.checked) localStorage.setItem("localrank_session_saved_at", new Date().toISOString());
+                } catch { /* Private mode may disable storage; the visible toggle still works for this visit. */ }
               }
             }}
             className="accent-[var(--sidebar-active-text)] h-3.5 w-3.5 rounded"

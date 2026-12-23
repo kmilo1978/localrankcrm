@@ -12,8 +12,10 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "2mb" },
   },
-  // Block env vars from reaching the client
-  env: {},
+  // Public build id lets installed PWAs version their worker/cache per deployment.
+  env: {
+    NEXT_PUBLIC_DEPLOYMENT_VERSION: process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || "local",
+  },
   headers: async () => [
     {
       source: "/:path*",

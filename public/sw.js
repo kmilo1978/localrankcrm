@@ -1,4 +1,5 @@
-const CACHE_NAME = "localrank-crm-pwa-v1";
+const DEPLOYMENT_VERSION = new URL(self.location.href).searchParams.get("v") || "local";
+const CACHE_NAME = `localrank-crm-pwa-${DEPLOYMENT_VERSION}`;
 const PRECACHE_URLS = [
   "/offline.html",
   "/icon.svg",
@@ -22,6 +23,10 @@ self.addEventListener("activate", (event) => {
     )
   );
   self.clients.claim();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "LOCALRANK_SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("fetch", (event) => {

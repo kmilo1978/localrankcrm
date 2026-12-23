@@ -1,4 +1,5 @@
-import { generateId, loadFromStorage, saveToStorage } from "@/lib/local-storage";
+import { generateId, loadValidatedFromStorage, saveToStorage } from "@/lib/local-storage";
+import { z } from "zod";
 
 export type DevelopmentScale = "focus" | "queue" | "parking" | "done";
 export type DevelopmentKind = "internal" | "commercial" | "both";
@@ -185,7 +186,11 @@ export function createSeedDevelopments(): DevelopmentItem[] {
 }
 
 export function loadDevelopments(): DevelopmentItem[] {
-  const items = loadFromStorage<DevelopmentItem[]>(DEVELOPMENTS_STORAGE_KEY, []);
+  // Older project records may contain extra fields, so keep them via passthrough.
+  // A malformed collection is archived by loadValidatedFromStorage before fallback.
+  const storedShape = z.array(z.object({ name: z.string() }).passthrough())
+    .transform((rows) => rows as unknown as DevelopmentItem[]);
+  const items = loadValidatedFromStorage(DEVELOPMENTS_STORAGE_KEY, [], storedShape);
   if (!Array.isArray(items) || items.length === 0) {
     return createSeedDevelopments();
   }
