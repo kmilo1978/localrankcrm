@@ -21,6 +21,7 @@ import { loadFromStorage } from "@/lib/local-storage";
 import { DeadlineAlertsWidget } from "@/components/deadline-alerts-widget";
 import { FocusRadarWidget } from "@/components/focus-radar-widget";
 import { DailyCheckinWidget } from "@/components/daily-checkin-widget";
+import { ProjectsDashboardWidget } from "@/components/projects-dashboard-widget";
 
 type Contact = {
   id: string;
@@ -414,6 +415,9 @@ export default function DashboardPage() {
 
         {/* Radar de Foco (TDAH / Desarrollos) */}
         <FocusRadarWidget />
+
+        {/* Proyectos del módulo Proyectos fijados en el Dashboard */}
+        <ProjectsDashboardWidget href={`${prefix}/projects`} />
 
         {/* Enfoque diario + Récord del mes */}
         <DailyCheckinWidget />
