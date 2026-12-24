@@ -1756,6 +1756,30 @@ export default function DevelopmentsPage() {
                         <label className="text-[11px] font-medium text-slate-600">GitHub principal
                           <input aria-label="GitHub principal" type="url" value={item.githubUrl} onChange={(event) => updateItem(item.id, (current) => ({ ...current, githubUrl: event.target.value }))} placeholder="https://github.com/..." className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
                         </label>
+                        <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-white p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-slate-700">Más enlaces de este desarrollo</span>
+                            <div className="flex flex-wrap gap-1">
+                              {["GitHub adicional", "Página web", "Red social"].map((preset) => (
+                                <button key={preset} type="button" onClick={() => setNewLinkLabel((current) => ({ ...current, [item.id]: preset }))} className={`rounded-full border px-2 py-1 text-[10px] font-medium ${newLinkLabel[item.id] === preset ? "border-indigo-300 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>+ {preset}</button>
+                              ))}
+                            </div>
+                          </div>
+                          {(item.extraLinks || []).length > 0 && <div className="mt-2 space-y-1.5">
+                            {(item.extraLinks || []).map((link) => (
+                              <div key={link.id} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] gap-1.5">
+                                <input aria-label={`Etiqueta de ${link.label || "enlace"}`} value={link.label} onChange={(event) => updateItem(item.id, (current) => ({ ...current, extraLinks: (current.extraLinks || []).map((entry) => entry.id === link.id ? { ...entry, label: event.target.value } : entry) }))} placeholder="Etiqueta" className="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px]" />
+                                <input aria-label={`URL de ${link.label || "enlace"}`} type="text" inputMode="url" value={link.url} onChange={(event) => updateItem(item.id, (current) => ({ ...current, extraLinks: (current.extraLinks || []).map((entry) => entry.id === link.id ? { ...entry, url: event.target.value } : entry) }))} placeholder="https://..." className="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px]" />
+                                <button type="button" aria-label={`Quitar ${link.label || "enlace"}`} onClick={() => handleRemoveExtraLink(item, link.id)} className="rounded px-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><X className="h-3.5 w-3.5" /></button>
+                              </div>
+                            ))}
+                          </div>}
+                          {newLinkLabel[item.id] && <div className="mt-2 grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] gap-1.5">
+                            <input aria-label="Etiqueta del enlace nuevo" value={newLinkLabel[item.id] || ""} onChange={(event) => setNewLinkLabel((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Etiqueta" className="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px]" />
+                            <input aria-label="URL del enlace nuevo" type="text" inputMode="url" value={newLinkUrl[item.id] || ""} onChange={(event) => setNewLinkUrl((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="https://..." className="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px]" />
+                            <button type="button" onClick={() => handleAddExtraLink(item)} className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100">Guardar</button>
+                          </div>}
+                        </div>
                         <label className="text-[11px] font-medium text-slate-600">Tipo de desarrollo
                           <select value={item.kind} onChange={(event) => updateItem(item.id, (current) => ({ ...current, kind: event.target.value as DevelopmentKind }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800"><option value="internal">Interna</option><option value="commercial">Comercializable</option><option value="both">Interna + Vender</option></select>
                         </label>
@@ -2107,70 +2131,6 @@ export default function DevelopmentsPage() {
                               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             >
                               Añadir
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Más enlaces */}
-                        <div>
-                          <span className="mb-1 block text-xs font-semibold text-slate-700">GitHub, páginas web y redes sociales adicionales</span>
-                          <p className="mb-2 text-[10px] text-slate-500">Puedes guardar varios. Elige una etiqueta, pega la URL y pulsa Guardar enlace.</p>
-                          <div className="space-y-1">
-                            {(item.extraLinks || []).map((lnk) => (
-                              <div
-                                key={lnk.id}
-                                className="flex items-center justify-between rounded-lg border border-sky-100 bg-sky-50/50 px-2.5 py-1 text-xs"
-                              >
-                                <a
-                                  href={lnk.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="truncate font-medium text-sky-800 hover:underline"
-                                >
-                                  {lnk.label}
-                                </a>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveExtraLink(item, lnk.id)}
-                                  className="ml-2 text-slate-400 hover:text-rose-600"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {["GitHub adicional", "Página web", "Red social"].map((preset) => (
-                              <button key={preset} type="button" onClick={() => setNewLinkLabel((current) => ({ ...current, [item.id]: preset }))} className={`rounded-full border px-2 py-1 text-[10px] font-medium ${newLinkLabel[item.id] === preset ? "border-indigo-300 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>+ {preset}</button>
-                            ))}
-                          </div>
-                          <div className="mt-1.5 grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)_auto] gap-1.5">
-                            <input
-                              aria-label="Etiqueta del enlace adicional"
-                              type="text"
-                              value={newLinkLabel[item.id] || ""}
-                              onChange={(e) =>
-                                setNewLinkLabel((p) => ({ ...p, [item.id]: e.target.value }))
-                              }
-                              placeholder="Etiqueta"
-                              className="min-w-0 rounded-lg border border-slate-200 px-2 py-1 text-xs"
-                            />
-                            <input
-                              aria-label="URL del enlace adicional"
-                              type="url"
-                              value={newLinkUrl[item.id] || ""}
-                              onChange={(e) =>
-                                setNewLinkUrl((p) => ({ ...p, [item.id]: e.target.value }))
-                              }
-                              placeholder="https://..."
-                              className="min-w-0 rounded-lg border border-slate-200 px-2 py-1 text-xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleAddExtraLink(item)}
-                              className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
-                            >
-                              Guardar enlace
                             </button>
                           </div>
                         </div>
