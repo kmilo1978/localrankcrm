@@ -1441,7 +1441,7 @@ export default function DevelopmentsPage() {
                   "rounded-2xl border border-slate-200 bg-white p-4 transition-colors"
                 )}
               >
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div className="flex flex-col gap-3">
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -1618,8 +1618,8 @@ export default function DevelopmentsPage() {
                   </div>
 
                   {/* Right controls */}
-                  <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 md:items-end md:border-0 md:pt-0">
-                    <div className="flex items-center gap-2 md:flex-col md:items-end">
+                  <div className="order-last flex flex-col gap-2 border-t border-slate-100 pt-3 md:order-first md:flex-row md:flex-wrap md:items-center md:justify-end md:border-0 md:border-b md:pb-2 md:pt-0">
+                    <div className="flex items-center gap-2 md:flex-row md:items-center">
                       <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
                         <span>En Dashboard</span>
                         {/* min-h-0: globals.css da min-height 36px a todo <button> en móvil y deforma el switch */}
@@ -1675,10 +1675,16 @@ export default function DevelopmentsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => openEditModal(item)}
+                        onClick={() => {
+                          setExpandedId(item.id);
+                          window.setTimeout(() => {
+                            document.getElementById(`development-editor-${item.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }, 50);
+                        }}
+                        title="Editar todos los datos en la ficha completa"
                         className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 md:flex-none"
                       >
-                        Editar
+                        Editar ficha
                       </button>
                       <button
                         type="button"
@@ -1723,7 +1729,7 @@ export default function DevelopmentsPage() {
                         <X className="h-3.5 w-3.5" /> Cerrar
                       </button>
                     </div>
-                    <section className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/30 p-3">
+                    <section id={`development-editor-${item.id}`} className="scroll-mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/30 p-3">
                       <div>
                         <h4 className="text-xs font-bold text-slate-800">Información principal · editable aquí</h4>
                         <p className="mt-0.5 text-[11px] text-slate-500">Los cambios se guardan en esta ficha mientras editas.</p>
