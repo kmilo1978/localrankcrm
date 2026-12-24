@@ -34,6 +34,23 @@ export interface DevelopmentDailyLog {
   note: string;
 }
 
+/** Minutes logged in the current local Monday–Sunday week for one development. */
+export function getWeeklyWorkMinutes(logs: DevelopmentDailyLog[] = [], now = new Date()): number {
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysSinceMonday = (monday.getDay() + 6) % 7;
+  monday.setDate(monday.getDate() - daysSinceMonday);
+  const nextMonday = new Date(monday);
+  nextMonday.setDate(monday.getDate() + 7);
+  const key = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const start = key(monday);
+  const end = key(nextMonday);
+  return logs.reduce((total, log) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(log.date) || log.date < start || log.date >= end) return total;
+    const minutes = Number(log.hours) * 60;
+    return total + (Number.isFinite(minutes) && minutes > 0 ? minutes : 0);
+  }, 0);
+}
+
 export interface DevelopmentDoc {
   id: string;
   name: string;
@@ -73,6 +90,8 @@ export interface DevelopmentItem {
   actions: DevelopmentAction[];
   reminders: DevelopmentReminder[];
   dailyLogs?: DevelopmentDailyLog[];
+  /** Retains project-only fields when this record is moved between modules. */
+  projectSnapshot?: Record<string, unknown>;
   manualProgress?: number; // % de desarrollo manual cuando no hay checklist
   potentialScore: number; // 1..5 comercial
   internalScore: number; // 1..5 utilidad interna
@@ -87,6 +106,19 @@ export interface DevelopmentItem {
 }
 
 export const DEVELOPMENTS_STORAGE_KEY = "developments_v1";
+
+/** Accepts bare domains and stores a safe absolute HTTP(S) URL. */
+export function normalizePublicUrl(value: string): string | null {
+  const raw = value.trim();
+  if (!raw) return null;
+  const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export const SCALE_META: Record<
   DevelopmentScale,

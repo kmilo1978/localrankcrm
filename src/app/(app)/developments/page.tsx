@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  ArrowRightLeft,
   Bell,
   Bot,
   CheckCircle2,
@@ -26,6 +27,7 @@ import {
   type DevelopmentAction,
   type DevelopmentCompetitor,
   type DevelopmentDailyLog,
+  type DevelopmentExtraLink,
   type DevelopmentItem,
   type DevelopmentKind,
   type DevelopmentScale,
@@ -33,6 +35,7 @@ import {
   SCALE_META,
   SUGGESTED_CATEGORIES,
   getDaysSinceTouched,
+  getWeeklyWorkMinutes,
   getDevelopmentProgress,
   getFreshnessStatus,
   getNextAction,
@@ -41,6 +44,7 @@ import {
   inferCategoryLocal,
   loadDevelopments,
   makeNewDevelopment,
+  normalizePublicUrl,
   saveDevelopments,
 } from "@/lib/developments-store";
 import { crmAI } from "@/lib/ai-client";
@@ -51,7 +55,7 @@ import {
 import { ChecklistEditor } from "@/components/developments/checklist-editor";
 import { CompetitorsEditor } from "@/components/developments/competitors-editor";
 import { DeadlineBadge, DevelopmentTimeline } from "@/components/developments/development-timeline";
-import { generateId } from "@/lib/local-storage";
+import { generateId, loadFromStorage, saveToStorage } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 
 type ScaleFilter = "all" | DevelopmentScale;
@@ -74,6 +78,7 @@ interface FormState {
   tags: string;
   webUrl: string;
   githubUrl: string;
+  extraLinks: DevelopmentExtraLink[];
   tools: string;
   toolsToImplement: string;
   notes: string;
@@ -129,6 +134,7 @@ const EMPTY_FORM: FormState = {
   tags: "",
   webUrl: "",
   githubUrl: "",
+  extraLinks: [],
   tools: "",
   toolsToImplement: "",
   notes: "",
@@ -214,7 +220,7 @@ export default function DevelopmentsPage() {
   const [newToolText, setNewToolText] = useState<Record<string, string>>({});
   const [newLinkLabel, setNewLinkLabel] = useState<Record<string, string>>({});
   const [newLinkUrl, setNewLinkUrl] = useState<Record<string, string>>({});
-  const [dailyHours, setDailyHours] = useState("2");
+  const [dailyHours, setDailyHours] = useState("0.25");
   const [dailyStatus, setDailyStatus] = useState<DevelopmentDailyLog["status"]>("in_progress");
   const [dailyNote, setDailyNote] = useState("");
   const [previewDoc, setPreviewDoc] = useState<{ name: string; content: string } | null>(null);
@@ -451,6 +457,7 @@ export default function DevelopmentsPage() {
       tags: item.tags.join(", "),
       webUrl: item.webUrl,
       githubUrl: item.githubUrl,
+      extraLinks: (item.extraLinks || []).map((link) => ({ ...link })),
       tools: item.tools.join(", "),
       toolsToImplement: (item.toolsToImplement || []).join(", "),
       notes: item.notes || "",
@@ -487,6 +494,12 @@ export default function DevelopmentsPage() {
         tags,
         tools,
       });
+    const filledExtraLinks = form.extraLinks.filter((link) => link.label.trim() || link.url.trim());
+    const extraLinks = filledExtraLinks.map((link) => ({ ...link, label: link.label.trim(), url: normalizePublicUrl(link.url) || "" }));
+    if (extraLinks.some((link) => !link.label || !link.url)) {
+      showToast("Completa la etiqueta y la URL de cada enlace adicional");
+      return;
+    }
 
     if (form.id) {
       const next = items.map((i) =>
@@ -499,6 +512,7 @@ export default function DevelopmentsPage() {
               tags,
               webUrl: form.webUrl.trim(),
               githubUrl: form.githubUrl.trim(),
+              extraLinks,
               tools,
               toolsToImplement,
               notes: form.notes.trim(),
@@ -533,6 +547,7 @@ export default function DevelopmentsPage() {
         tags,
         webUrl: form.webUrl,
         githubUrl: form.githubUrl,
+        extraLinks,
         tools,
         toolsToImplement,
         notes: form.notes.trim(),
@@ -724,7 +739,7 @@ export default function DevelopmentsPage() {
 
   const addDailyLog = (item: DevelopmentItem) => {
     const hours = Number(dailyHours);
-    if (!Number.isFinite(hours) || hours < 0 || hours > 24) return;
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) return;
     const log: DevelopmentDailyLog = {
       id: generateId(),
       date: new Date().toLocaleDateString("en-CA"),
@@ -760,6 +775,55 @@ export default function DevelopmentsPage() {
     if (!window.confirm(`¿Eliminar "${item.name}"?`)) return;
     commit(items.filter((i) => i.id !== item.id));
     showToast("Desarrollo eliminado");
+  };
+
+  const moveDevelopmentToProject = (item: DevelopmentItem) => {
+    const projects = loadFromStorage<Array<Record<string, unknown>>>("projects_v3", []);
+    const snapshot = item.projectSnapshot || {};
+    const projectId = typeof snapshot.id === "string" ? snapshot.id : generateId();
+    const mappedTasks = item.actions.map((action) => ({ id: action.id, title: action.title, done: action.done, assignee: "", dueDate: action.dueDate }));
+    const projectTasks = Array.isArray(snapshot.tasks)
+      ? snapshot.tasks.map((task) => {
+          if (!task || typeof task !== "object") return task;
+          const oldTask = task as { id?: string; title?: string; done?: boolean };
+          const action = item.actions.find((candidate) => candidate.id === oldTask.id);
+          return action ? { ...oldTask, title: action.title, done: action.done } : oldTask;
+        }).concat(mappedTasks.filter((task) => !(snapshot.tasks as Array<{ id?: string }>).some((oldTask) => oldTask?.id === task.id)))
+      : mappedTasks;
+    const project = {
+      ...snapshot,
+      id: projectId,
+      name: item.name,
+      description: item.description,
+      color: typeof snapshot.color === "string" ? snapshot.color : "#3b82f6",
+      createdAt: typeof snapshot.createdAt === "string" ? snapshot.createdAt : item.createdAt,
+      progress: getDevelopmentProgress(item),
+      scale: item.scale,
+      showOnDashboard: item.showOnDashboard,
+      startDate: item.startDate,
+      deadline: item.deadline,
+      category: item.category,
+      tags: item.tags,
+      webUrl: item.webUrl,
+      githubUrl: item.githubUrl,
+      extraLinks: item.extraLinks || [],
+      mainFeatures: Array.isArray(snapshot.mainFeatures) ? snapshot.mainFeatures : [],
+      nextStep: item.whereILeftOff,
+      tasks: projectTasks,
+      dailyLogs: item.dailyLogs || [],
+      subProjects: Array.isArray(snapshot.subProjects) ? snapshot.subProjects : [],
+      notes: Array.isArray(snapshot.notes) ? snapshot.notes : item.notes ? [{ id: generateId(), text: item.notes, author: "Desarrollo", date: new Date().toISOString().slice(0, 10) }] : [],
+      sections: Array.isArray(snapshot.sections) ? snapshot.sections : [],
+      files: Array.isArray(snapshot.files) ? snapshot.files : [],
+      team: Array.isArray(snapshot.team) ? snapshot.team : [],
+      developmentData: item,
+    };
+    const nextProjects = [...projects.filter((entry) => entry.id !== projectId), project];
+    saveToStorage("projects_v3", nextProjects);
+    commit(items.filter((entry) => entry.id !== item.id));
+    setExpandedId(null);
+    showToast("Ficha trasladada a Proyectos con sus datos guardados");
+    window.location.assign("/preview/projects");
   };
 
   const handleAddReminder = (item: DevelopmentItem) => {
@@ -807,15 +871,24 @@ export default function DevelopmentsPage() {
   };
 
   const handleAddExtraLink = (item: DevelopmentItem) => {
-    const url = (newLinkUrl[item.id] || "").trim();
+    const rawUrl = (newLinkUrl[item.id] || "").trim();
     const label = (newLinkLabel[item.id] || "").trim() || "Enlace";
-    if (!url) return;
+    if (!rawUrl) {
+      showToast("Escribe la URL antes de guardar el enlace");
+      return;
+    }
+    const url = normalizePublicUrl(rawUrl);
+    if (!url) {
+      showToast("Escribe un dominio válido, como instagram.com/usuario");
+      return;
+    }
     updateItem(item.id, (i) => ({
       ...i,
       extraLinks: [...(i.extraLinks || []), { id: `lnk_${generateId()}`, label, url }],
     }));
     setNewLinkLabel((p) => ({ ...p, [item.id]: "" }));
     setNewLinkUrl((p) => ({ ...p, [item.id]: "" }));
+    showToast(`${label} guardado en el desarrollo`);
   };
 
   const handleRemoveExtraLink = (item: DevelopmentItem, linkId: string) => {
@@ -1609,6 +1682,16 @@ export default function DevelopmentsPage() {
                       </button>
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={false}
+                        onClick={() => moveDevelopmentToProject(item)}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 md:flex-none"
+                        title="Mover a Proyectos conservando toda la información"
+                      >
+                        <ArrowRightLeft className="h-3.5 w-3.5" /> Pasar a Proyecto
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setExpandedId(isExpanded ? null : item.id)}
                         className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 md:flex-none"
                       >
@@ -1635,6 +1718,58 @@ export default function DevelopmentsPage() {
                 {/* Expanded workspace: Where I left off + Checklist + Reminders */}
                 {isExpanded && (
                   <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                    <div className="sticky top-2 z-20 -mb-2 flex justify-end pointer-events-none">
+                      <button type="button" onClick={() => setExpandedId(null)} aria-label={`Cerrar detalle de ${item.name}`} title="Cerrar detalle" className="pointer-events-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm backdrop-blur hover:bg-slate-50">
+                        <X className="h-3.5 w-3.5" /> Cerrar
+                      </button>
+                    </div>
+                    <section className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/30 p-3">
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-800">Información principal · editable aquí</h4>
+                        <p className="mt-0.5 text-[11px] text-slate-500">Los cambios se guardan en esta ficha mientras editas.</p>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="text-[11px] font-medium text-slate-600">Nombre
+                          <input aria-label="Nombre del desarrollo" value={item.name} onChange={(event) => updateItem(item.id, (current) => ({ ...current, name: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600">Categoría
+                          <input aria-label="Categoría del desarrollo" value={item.category} onChange={(event) => updateItem(item.id, (current) => ({ ...current, category: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600 sm:col-span-2">Descripción
+                          <textarea aria-label="Descripción del desarrollo" rows={3} value={item.description} onChange={(event) => updateItem(item.id, (current) => ({ ...current, description: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600">Etiquetas · separadas por coma
+                          <input aria-label="Etiquetas del desarrollo" value={item.tags.join(", ")} onChange={(event) => updateItem(item.id, (current) => ({ ...current, tags: parseList(event.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600">Herramientas actuales · separadas por coma
+                          <input aria-label="Herramientas actuales" value={item.tools.join(", ")} onChange={(event) => updateItem(item.id, (current) => ({ ...current, tools: parseList(event.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600">Página web principal
+                          <input aria-label="Página web principal" type="url" value={item.webUrl} onChange={(event) => updateItem(item.id, (current) => ({ ...current, webUrl: event.target.value }))} placeholder="https://..." className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600">GitHub principal
+                          <input aria-label="GitHub principal" type="url" value={item.githubUrl} onChange={(event) => updateItem(item.id, (current) => ({ ...current, githubUrl: event.target.value }))} placeholder="https://github.com/..." className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600">Tipo de desarrollo
+                          <select value={item.kind} onChange={(event) => updateItem(item.id, (current) => ({ ...current, kind: event.target.value as DevelopmentKind }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800"><option value="internal">Interna</option><option value="commercial">Comercializable</option><option value="both">Interna + Vender</option></select>
+                        </label>
+                        <label className="text-[11px] font-medium text-slate-600">Estado de ánimo
+                          <select value={item.mood || "motivado"} onChange={(event) => updateItem(item.id, (current) => ({ ...current, mood: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800">{MOOD_OPTIONS.map((mood) => <option key={mood.id} value={mood.id}>{mood.label}</option>)}</select>
+                        </label>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <StarPicker label="Potencial comercial" value={item.potentialScore} onChange={(value) => updateItem(item.id, (current) => ({ ...current, potentialScore: value }))} />
+                        <StarPicker label="Utilidad interna" value={item.internalScore} onChange={(value) => updateItem(item.id, (current) => ({ ...current, internalScore: value }))} />
+                        <StarPicker label="Facilidad de terminar" value={item.easeScore} onChange={(value) => updateItem(item.id, (current) => ({ ...current, easeScore: value }))} />
+                      </div>
+                      {item.actions.length === 0 && <label className="block text-[11px] font-medium text-slate-600">Progreso manual · {item.manualProgress || 0}%
+                        <input aria-label="Progreso manual" type="range" min="0" max="100" value={item.manualProgress || 0} onChange={(event) => updateItem(item.id, (current) => ({ ...current, manualProgress: Number(event.target.value) }))} className="mt-1 w-full accent-indigo-600" />
+                      </label>}
+                      <label className="inline-flex items-start gap-2 text-[11px] text-slate-700"><input type="checkbox" checked={Boolean(item.maddAssigned)} onChange={(event) => updateItem(item.id, (current) => ({ ...current, maddAssigned: event.target.checked }))} className="mt-0.5 accent-indigo-600" /><span>Metodología MADD asignada a este desarrollo</span></label>
+                      {item.maddAssigned && <label className="block text-[11px] font-medium text-slate-600">Plantilla MADD
+                        <select aria-label="Plantilla MADD" value={item.maddTemplate || "pro"} onChange={(event) => updateItem(item.id, (current) => ({ ...current, maddTemplate: event.target.value as "express" | "pro" }))} className="mt-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"><option value="express">MADD Express</option><option value="pro">MADD Pro</option></select>
+                      </label>}
+                    </section>
                     {item.analystReport && (
                       <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
                         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -1785,9 +1920,14 @@ export default function DevelopmentsPage() {
                         <h4 className="text-xs font-semibold text-slate-800">Registro de trabajo de hoy</h4>
                         <p className="mt-0.5 text-[11px] text-slate-500">Anota el tiempo trabajado, el resultado y qué queda pendiente.</p>
                       </div>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[100px_180px_1fr_auto]">
-                        <label className="text-[11px] text-slate-600">Horas
-                          <input aria-label="Horas trabajadas" type="number" min="0" max="24" step="0.5" value={dailyHours} onChange={(e) => setDailyHours(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_180px_1fr_auto]">
+                        <label className="text-[11px] text-slate-600">Tiempo trabajado hoy
+                          <input aria-label="Horas trabajadas" type="number" min="0.25" max="24" step="0.25" value={dailyHours} onChange={(e) => setDailyHours(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {[{ label: "15 min", hours: "0.25" }, { label: "30 min", hours: "0.5" }, { label: "1 hora", hours: "1" }, { label: "2 horas", hours: "2" }].map((option) => (
+                              <button key={option.hours} type="button" onClick={() => setDailyHours(option.hours)} aria-pressed={dailyHours === option.hours} className={`rounded-full border px-2 py-1 text-[10px] ${dailyHours === option.hours ? "border-indigo-300 bg-indigo-50 font-semibold text-indigo-700" : "border-slate-200 bg-white text-slate-600"}`}>{option.label}</button>
+                            ))}
+                          </span>
                         </label>
                         <label className="text-[11px] text-slate-600">Resultado
                           <select value={dailyStatus} onChange={(e) => setDailyStatus(e.target.value as DevelopmentDailyLog["status"])} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800">
@@ -1801,6 +1941,9 @@ export default function DevelopmentsPage() {
                         </label>
                         <button type="button" onClick={() => addDailyLog(item)} className="self-end rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700">Guardar jornada</button>
                       </div>
+                      <p className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs text-indigo-800">
+                        Esta semana: <strong>{Math.floor(getWeeklyWorkMinutes(item.dailyLogs) / 60)} h {getWeeklyWorkMinutes(item.dailyLogs) % 60} min</strong> trabajados en este proyecto (lunes a domingo).
+                      </p>
                       {(item.dailyLogs || []).length > 0 ? (
                         <ol className="space-y-1.5">
                           {(item.dailyLogs || []).map((log) => (
@@ -1964,9 +2107,8 @@ export default function DevelopmentsPage() {
 
                         {/* Más enlaces */}
                         <div>
-                          <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-                            Más enlaces
-                          </span>
+                          <span className="mb-1 block text-xs font-semibold text-slate-700">GitHub, páginas web y redes sociales adicionales</span>
+                          <p className="mb-2 text-[10px] text-slate-500">Puedes guardar varios. Elige una etiqueta, pega la URL y pulsa Guardar enlace.</p>
                           <div className="space-y-1">
                             {(item.extraLinks || []).map((lnk) => (
                               <div
@@ -1991,8 +2133,14 @@ export default function DevelopmentsPage() {
                               </div>
                             ))}
                           </div>
-                          <div className="mt-1.5 grid grid-cols-[96px_minmax(0,1fr)_auto] gap-1.5 md:grid-cols-[110px_minmax(0,1fr)_auto]">
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {["GitHub adicional", "Página web", "Red social"].map((preset) => (
+                              <button key={preset} type="button" onClick={() => setNewLinkLabel((current) => ({ ...current, [item.id]: preset }))} className={`rounded-full border px-2 py-1 text-[10px] font-medium ${newLinkLabel[item.id] === preset ? "border-indigo-300 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>+ {preset}</button>
+                            ))}
+                          </div>
+                          <div className="mt-1.5 grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)_auto] gap-1.5">
                             <input
+                              aria-label="Etiqueta del enlace adicional"
                               type="text"
                               value={newLinkLabel[item.id] || ""}
                               onChange={(e) =>
@@ -2002,6 +2150,7 @@ export default function DevelopmentsPage() {
                               className="min-w-0 rounded-lg border border-slate-200 px-2 py-1 text-xs"
                             />
                             <input
+                              aria-label="URL del enlace adicional"
                               type="url"
                               value={newLinkUrl[item.id] || ""}
                               onChange={(e) =>
@@ -2013,9 +2162,9 @@ export default function DevelopmentsPage() {
                             <button
                               type="button"
                               onClick={() => handleAddExtraLink(item)}
-                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
                             >
-                              +
+                              Guardar enlace
                             </button>
                           </div>
                         </div>
@@ -2183,6 +2332,26 @@ export default function DevelopmentsPage() {
                     placeholder="https://github.com/..."
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   />
+                </div>
+                <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-slate-800">Otros enlaces del desarrollo</h3>
+                      <p className="mt-0.5 text-[11px] text-slate-500">Agrega repositorios adicionales, sitios web o redes sociales. Se guardan con esta ficha.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {["GitHub adicional", "Página web", "Red social"].map((label) => (
+                        <button key={label} type="button" onClick={() => setForm((current) => ({ ...current, extraLinks: [...current.extraLinks, { id: `lnk_${generateId()}`, label, url: "" }] }))} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100">+ {label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {form.extraLinks.length > 0 && <div className="mt-2 space-y-2">
+                    {form.extraLinks.map((link) => <div key={link.id} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] gap-1.5">
+                      <input aria-label="Nombre del enlace" value={link.label} onChange={(event) => setForm((current) => ({ ...current, extraLinks: current.extraLinks.map((entry) => entry.id === link.id ? { ...entry, label: event.target.value } : entry) }))} placeholder="GitHub adicional / Instagram" className="min-w-0 rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+                      <input aria-label={`URL de ${link.label || "enlace adicional"}`} type="text" inputMode="url" value={link.url} onChange={(event) => setForm((current) => ({ ...current, extraLinks: current.extraLinks.map((entry) => entry.id === link.id ? { ...entry, url: event.target.value } : entry) }))} placeholder="ejemplo.com/perfil o https://..." className="min-w-0 rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+                      <button type="button" aria-label={`Quitar ${link.label || "enlace"}`} onClick={() => setForm((current) => ({ ...current, extraLinks: current.extraLinks.filter((entry) => entry.id !== link.id) }))} className="rounded-lg px-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"><X className="h-4 w-4" /></button>
+                    </div>)}
+                  </div>}
                 </div>
                 <div className="sm:col-span-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

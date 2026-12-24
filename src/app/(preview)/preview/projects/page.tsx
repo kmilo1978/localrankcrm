@@ -1,7 +1,8 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { Bot, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Circle, Copy, Edit3, ExternalLink, FileText, FolderKanban, FolderGit2, FolderPlus, ImagePlus, LayoutDashboard, Paperclip, Plus, Send, Sparkles, Trash2, UserPlus, Users, X } from "lucide-react";
+import { ArrowRightLeft, Bot, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Circle, Copy, Edit3, ExternalLink, FileText, FolderKanban, FolderGit2, FolderPlus, ImagePlus, LayoutDashboard, Paperclip, Plus, Send, Sparkles, Trash2, UserPlus, Users, X } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
+import { type DevelopmentItem, makeNewDevelopment, loadDevelopments, normalizePublicUrl, saveDevelopments } from "@/lib/developments-store";
 import { pushUndo } from "@/lib/undo-store";
 import { RichEditor } from "@/components/rich-editor";
 import { crmAI } from "@/lib/ai-client";
@@ -47,6 +48,8 @@ type Project = {
   progress?: number;
   scale?: ProjectScale; showOnDashboard?: boolean; startDate?: string; deadline?: string;
   category?: string; tags?: string[]; webUrl?: string; githubUrl?: string; mainFeatures?: string[]; nextStep?: string;
+  extraLinks?: Array<{ id: string; label: string; url: string }>;
+  developmentData?: DevelopmentItem;
   updates?: ProjectUpdate[];
   dailyLogs?: ProjectDailyLog[];
 };
@@ -90,7 +93,7 @@ export default function ProjectsPage() {
   const [selectedSub, setSelectedSub] = useState<string | null>(null);
   const [showNewProject, setShowNewProject] = useState(false);
   const [showNewSub, setShowNewSub] = useState(false);
-  const [form, setForm] = useState({ name: "", description: "", color: COLORS[0]!, scale: "parking" as ProjectScale, showOnDashboard: false, progress: 0, category: "", tags: "", webUrl: "", githubUrl: "", mainFeatures: "", nextStep: "", notes: "", tasks: [] as ProjectTask[] });
+  const [form, setForm] = useState({ name: "", description: "", color: COLORS[0]!, scale: "parking" as ProjectScale, showOnDashboard: false, progress: 0, category: "", tags: "", webUrl: "", githubUrl: "", extraLinks: [] as Array<{ id: string; label: string; url: string }>, mainFeatures: "", nextStep: "", notes: "", tasks: [] as ProjectTask[] });
   const [projectAgentBusy, setProjectAgentBusy] = useState(false);
   const [projectAgentError, setProjectAgentError] = useState("");
   const [projectAgentProposal, setProjectAgentProposal] = useState<ProjectAutofillProposal | null>(null);
@@ -135,7 +138,7 @@ export default function ProjectsPage() {
   function notify(m: string) { setToast(m); setTimeout(() => setToast(""), 2500); }
 
   function resetProjectForm() {
-    setForm({ name: "", description: "", color: COLORS[0]!, scale: "parking", showOnDashboard: false, progress: 0, category: "", tags: "", webUrl: "", githubUrl: "", mainFeatures: "", nextStep: "", notes: "", tasks: [] });
+    setForm({ name: "", description: "", color: COLORS[0]!, scale: "parking", showOnDashboard: false, progress: 0, category: "", tags: "", webUrl: "", githubUrl: "", extraLinks: [], mainFeatures: "", nextStep: "", notes: "", tasks: [] });
     setProjectFolderFiles([]); setProjectFolderLabel(""); setProjectAgentProposal(null); setProjectAgentError("");
   }
 
@@ -313,7 +316,10 @@ export default function ProjectsPage() {
     if (!form.name.trim()) return;
     const date = new Date().toISOString().split("T")[0]!;
     const features = form.mainFeatures.split("\n").map(t => t.trim()).filter(Boolean);
-    const p: Project = { id: generateId(), name: form.name, description: form.description, color: form.color, subProjects: [], tasks: form.tasks, notes: form.notes.trim() ? [{ id: generateId(), text: form.notes.trim(), author: "Agente", date }] : [], sections: features.length ? [{ id: generateId(), title: "Características principales", content: features.map((feature) => `• ${feature}`).join("\n") + (form.nextStep ? `\n\nSiguiente paso: ${form.nextStep}` : ""), type: "text" }] : [], files: [], team: [], createdAt: date, progress: form.progress, scale: form.scale, showOnDashboard: form.showOnDashboard, category: form.category, tags: form.tags.split(",").map(t => t.trim()).filter(Boolean), webUrl: form.webUrl, githubUrl: form.githubUrl, mainFeatures: features, nextStep: form.nextStep };
+    const filledExtraLinks = form.extraLinks.filter((link) => link.label.trim() || link.url.trim());
+    const extraLinks = filledExtraLinks.map((link) => ({ ...link, label: link.label.trim(), url: normalizePublicUrl(link.url) || "" }));
+    if (extraLinks.some((link) => !link.label || !link.url)) { notify("Completa la etiqueta y la URL de cada enlace adicional"); return; }
+    const p: Project = { id: generateId(), name: form.name, description: form.description, color: form.color, subProjects: [], tasks: form.tasks, notes: form.notes.trim() ? [{ id: generateId(), text: form.notes.trim(), author: "Agente", date }] : [], sections: features.length ? [{ id: generateId(), title: "Características principales", content: features.map((feature) => `• ${feature}`).join("\n") + (form.nextStep ? `\n\nSiguiente paso: ${form.nextStep}` : ""), type: "text" }] : [], files: [], team: [], createdAt: date, progress: form.progress, scale: form.scale, showOnDashboard: form.showOnDashboard, category: form.category, tags: form.tags.split(",").map(t => t.trim()).filter(Boolean), webUrl: form.webUrl, githubUrl: form.githubUrl, extraLinks, mainFeatures: features, nextStep: form.nextStep };
     save(prev => [...prev, p]);
     setSelectedProject(p.id); setSelectedSub(null);
     resetProjectForm(); setShowNewProject(false); notify("Proyecto creado");
@@ -336,6 +342,52 @@ export default function ProjectsPage() {
       return prev.filter(p => p.id !== id);
     });
     if (selectedProject === id) { setSelectedProject(null); setSelectedSub(null); }
+  }
+
+  function moveProjectToDevelopment(projectToMove: Project) {
+    const { developmentData, ...projectSnapshot } = projectToMove;
+    const tasksAsActions: DevelopmentItem["actions"] = (projectToMove.tasks || []).map((task) => ({ id: task.id || generateId(), title: task.title, done: task.done, dueDate: task.dueDate }));
+    const existing = developmentData || makeNewDevelopment({
+      name: projectToMove.name,
+      description: projectToMove.description,
+      category: projectToMove.category || "Sin categoría",
+      tags: projectToMove.tags || [],
+      webUrl: projectToMove.webUrl || "",
+      githubUrl: projectToMove.githubUrl || "",
+      extraLinks: projectToMove.extraLinks || [],
+      scale: projectToMove.scale || "parking",
+      showOnDashboard: Boolean(projectToMove.showOnDashboard),
+      actions: tasksAsActions,
+      reminders: [],
+      tools: [],
+      whereILeftOff: projectToMove.nextStep || "",
+    });
+    const development: DevelopmentItem = {
+      ...existing,
+      name: projectToMove.name,
+      description: projectToMove.description,
+      category: projectToMove.category || existing.category,
+      tags: projectToMove.tags || existing.tags,
+      webUrl: projectToMove.webUrl || "",
+      githubUrl: projectToMove.githubUrl || "",
+      extraLinks: projectToMove.extraLinks || [],
+      whereILeftOff: projectToMove.nextStep || existing.whereILeftOff,
+      scale: projectToMove.scale || existing.scale,
+      showOnDashboard: Boolean(projectToMove.showOnDashboard),
+      manualProgress: projectToMove.progress ?? existing.manualProgress,
+      actions: tasksAsActions.length ? tasksAsActions : existing.actions,
+      dailyLogs: projectToMove.dailyLogs || existing.dailyLogs,
+      projectSnapshot: projectSnapshot as unknown as Record<string, unknown>,
+      lastTouchedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const savedDevelopments = loadDevelopments().filter((item) => item.id !== development.id);
+    saveDevelopments([development, ...savedDevelopments]);
+    save((previous) => previous.filter((item) => item.id !== projectToMove.id));
+    setSelectedProject(null);
+    setSelectedSub(null);
+    notify("Ficha trasladada a Desarrollos con su información y enlaces");
+    window.location.assign("/developments");
   }
 
   function deleteSubProject(spId: string) {
@@ -634,11 +686,13 @@ export default function ProjectsPage() {
                       {(project.tags || []).map(tag => <span key={tag} className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">#{tag}</span>)}
                       {project.webUrl && <a href={project.webUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50"><ExternalLink className="h-3 w-3" />Web</a>}
                       {project.githubUrl && <a href={project.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50"><FolderGit2 className="h-3 w-3" />GitHub</a>}
+                      {(project.extraLinks || []).map((link) => <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] text-sky-800 hover:bg-sky-100"><ExternalLink className="h-3 w-3" />{link.label}</a>)}
                     </div>}
                   </>
                 )}
               </div>
               <div className="flex gap-1">
+                {!selectedSub && <button type="button" role="switch" aria-checked={false} onClick={() => moveProjectToDevelopment(project)} className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100" title="Mover a Desarrollos conservando la información"><ArrowRightLeft className="h-3 w-3" />Pasar a Desarrollo</button>}
                 {!selectedSub && !editingProject && <button onClick={openEditProject} className="flex items-center gap-1 rounded border px-2 py-1 text-xs hover:bg-gray-50" title="Editar proyecto"><Edit3 className="h-3 w-3" /></button>}
                 {!selectedSub && <button onClick={() => setShowNewSub(true)} className="flex items-center gap-1 rounded border px-2 py-1 text-xs hover:bg-gray-50"><FolderPlus className="h-3 w-3" />Sub-proyecto</button>}
                 {!selectedSub && <button onClick={() => duplicateProject(project)} className="rounded border px-2 py-1 text-xs hover:bg-gray-50"><Copy className="h-3 w-3" /></button>}
@@ -906,6 +960,10 @@ export default function ProjectsPage() {
               <input value={form.tags} onChange={e => setForm({...form, tags: e.target.value})} placeholder="Etiquetas separadas por coma" className="w-full rounded border px-3 py-2 text-sm" />
               <div className="grid gap-3 sm:grid-cols-2"><textarea value={form.mainFeatures} onChange={e => setForm({...form, mainFeatures: e.target.value})} placeholder="Características principales (una por línea)" rows={3} className="rounded border px-3 py-2 text-sm" /><textarea value={form.nextStep} onChange={e => setForm({...form, nextStep: e.target.value})} placeholder="Siguiente paso" rows={3} className="rounded border px-3 py-2 text-sm" /></div>
               <textarea value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} placeholder="Notas del proyecto" rows={2} className="w-full rounded border px-3 py-2 text-sm" />
+              <section className="rounded-lg border bg-slate-50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold">GitHub, sitios y redes sociales adicionales</p><p className="mt-0.5 text-[10px] text-muted-foreground">Se conservan al cambiar el registro entre Proyectos y Desarrollos.</p></div><div className="flex flex-wrap gap-1">{["GitHub adicional", "Página web", "Red social"].map(label => <button key={label} type="button" onClick={() => setForm(current => ({ ...current, extraLinks: [...current.extraLinks, { id: generateId(), label, url: "" }] }))} className="rounded border bg-white px-2 py-1 text-[10px]">+ {label}</button>)}</div></div>
+                {form.extraLinks.map(link => <div key={link.id} className="mt-2 grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] gap-1.5"><input aria-label="Nombre del enlace" value={link.label} onChange={e => setForm(current => ({ ...current, extraLinks: current.extraLinks.map(item => item.id === link.id ? { ...item, label: e.target.value } : item) }))} placeholder="Etiqueta" className="min-w-0 rounded border bg-white px-2 py-1.5 text-xs" /><input aria-label={`URL de ${link.label || "enlace adicional"}`} type="text" inputMode="url" value={link.url} onChange={e => setForm(current => ({ ...current, extraLinks: current.extraLinks.map(item => item.id === link.id ? { ...item, url: e.target.value } : item) }))} placeholder="ejemplo.com/perfil o https://..." className="min-w-0 rounded border bg-white px-2 py-1.5 text-xs" /><button type="button" aria-label="Quitar enlace" onClick={() => setForm(current => ({ ...current, extraLinks: current.extraLinks.filter(item => item.id !== link.id) }))} className="rounded px-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"><X className="h-3.5 w-3.5" /></button></div>)}
+              </section>
               <div className="flex flex-wrap items-center gap-2"><label className="text-xs font-medium">Escala</label><select value={form.scale} onChange={e => setForm({...form, scale: e.target.value as ProjectScale})} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${PROJECT_SCALE_COLORS[form.scale]}`}><option value="focus">Foco principal</option><option value="queue">En cola</option><option value="parking">Estacionamiento</option><option value="done">Terminado</option></select><label className="ml-auto inline-flex cursor-pointer items-center gap-2 text-xs"><LayoutDashboard className="h-4 w-4 text-indigo-600" />Mostrar en Dashboard<input type="checkbox" checked={form.showOnDashboard} onChange={e => setForm({...form, showOnDashboard: e.target.checked})} className="h-4 w-4 accent-indigo-600" /></label></div>
               <label className="flex items-center gap-3 text-xs text-muted-foreground">Progreso inicial <input type="range" min="0" max="100" value={form.progress} onChange={e => setForm({...form, progress: Number(e.target.value)})} className="flex-1 accent-blue-700" /><span>{form.progress}%</span></label>
               {form.tasks.length > 0 && <div className="rounded border p-3"><div className="mb-2 text-xs font-semibold">Tareas que se agregarán ({form.tasks.length})</div>{form.tasks.map(task => <div key={task.id} className="flex items-center gap-2 py-1 text-xs"><Circle className="h-3.5 w-3.5 text-slate-400" />{task.title}<button type="button" onClick={() => setForm(current => ({...current, tasks: current.tasks.filter(item => item.id !== task.id)}))} className="ml-auto text-red-500" aria-label={`Eliminar tarea ${task.title}`}><X className="h-3.5 w-3.5" /></button></div>)}</div>}
