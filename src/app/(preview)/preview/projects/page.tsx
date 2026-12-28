@@ -36,7 +36,7 @@ type ProjectNote = { id: string; text: string; author: string; date: string };
 type ProjectUpdate = { id: string; text: string; createdAt: string; kind?: "done" | "pending" };
 type ProjectDailyLog = { id: string; date: string; hours: number; status: "completed" | "in_progress" | "unfinished"; note: string };
 type ProjectScale = "focus" | "queue" | "parking" | "done";
-type ProjectGroupBy = "manual" | "category" | "scale" | "tag";
+type ProjectGroupBy = "manual" | "category" | "scale" | "tag" | "custom";
 type ProjectTask = { id: string; title: string; done: boolean; assignee: string; dueDate?: string };
 type ProjectSection = { id: string; title: string; content: string; type: "text" | "list" | "link" };
 type ProjectFile = { id: string; name: string; data: string; addedAt: string };
@@ -50,6 +50,7 @@ type Project = {
   progress?: number;
   scale?: ProjectScale; showOnDashboard?: boolean; startDate?: string; deadline?: string;
   category?: string; tags?: string[]; webUrl?: string; githubUrl?: string; mainFeatures?: string[]; nextStep?: string;
+  customGroup?: string;
   extraLinks?: Array<{ id: string; label: string; url: string }>;
   developmentData?: DevelopmentItem;
   updates?: ProjectUpdate[];
@@ -123,21 +124,27 @@ export default function ProjectsPage() {
   const [editProjectForm, setEditProjectForm] = useState({ name: "", description: "", color: "" });
   const [projectSearch, setProjectSearch] = useState("");
   const [projectGroupBy, setProjectGroupBy] = useState<ProjectGroupBy>("manual");
+  const [customProjectGroups, setCustomProjectGroups] = useState<string[]>([]);
+  const [customProjectGroupInput, setCustomProjectGroupInput] = useState("");
   const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
   const [dropTargetProjectId, setDropTargetProjectId] = useState<string | null>(null);
 
   useEffect(() => {
     const refreshProjects = () => setProjects(loadFromStorage("projects_v3", SEED));
+    const refreshCustomGroups = () => setCustomProjectGroups(loadFromStorage<string[]>("projects_custom_group_names_v1", []));
     refreshProjects();
+    refreshCustomGroups();
 
     // Cloud sync can replace workspace data after this page has mounted.
     // Keep the visible list aligned with the latest persisted project records.
     const onLocalChange = (event: Event) => {
       const key = (event as CustomEvent<{ key?: string }>).detail?.key;
       if (key === "projects_v3" || key === "__cloud_sync__") refreshProjects();
+      if (key === "projects_custom_group_names_v1" || key === "__cloud_sync__") refreshCustomGroups();
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key?.endsWith("_projects_v3") || event.key === "localrank_projects_v3") refreshProjects();
+      if (event.key?.endsWith("_projects_custom_group_names_v1") || event.key === "localrank_projects_custom_group_names_v1") refreshCustomGroups();
     };
     window.addEventListener("localrank-storage", onLocalChange);
     window.addEventListener("storage", onStorage);
@@ -487,6 +494,27 @@ export default function ProjectsPage() {
     });
   }
 
+  function createCustomProjectGroup() {
+    const name = customProjectGroupInput.trim();
+    if (!name) return;
+    if (customProjectGroups.some((group) => group.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      notify("Ya existe un grupo con ese nombre");
+      return;
+    }
+    const next = [...customProjectGroups, name];
+    setCustomProjectGroups(next);
+    saveToStorage("projects_custom_group_names_v1", next);
+    setCustomProjectGroupInput("");
+    setProjectGroupBy("custom");
+    notify(`Grupo “${name}” creado`);
+  }
+
+  function assignProjectToGroup(projectId: string, groupName: string) {
+    save((current) => current.map((item) => item.id === projectId
+      ? { ...item, customGroup: groupName || undefined }
+      : item));
+  }
+
   // Tasks
   function addTask() {
     if (!taskInput.trim()) return;
@@ -708,8 +736,13 @@ export default function ProjectsPage() {
         ? item.category?.trim() || "Sin categoría"
         : projectGroupBy === "scale"
           ? PROJECT_SCALE_LABELS[item.scale || "parking"]
-          : item.tags?.[0]?.trim() || "Sin etiqueta";
+          : projectGroupBy === "tag"
+            ? item.tags?.[0]?.trim() || "Sin etiqueta"
+            : item.customGroup || "Sin grupo";
       groups.set(label, [...(groups.get(label) || []), item]);
+    }
+    if (projectGroupBy === "custom") {
+      for (const label of customProjectGroups) if (!groups.has(label)) groups.set(label, []);
     }
     return [...groups.entries()]
       .sort(([left], [right]) => left.localeCompare(right, "es", { sensitivity: "base" }))
@@ -733,9 +766,14 @@ export default function ProjectsPage() {
               <option value="category">Agrupar por categoría</option>
               <option value="scale">Agrupar por escala</option>
               <option value="tag">Agrupar por primera etiqueta</option>
+              <option value="custom">Agrupar por grupo propio</option>
             </select>
           </label>
           {projectGroupBy === "manual" && <p className="mt-1 text-[9px] text-muted-foreground">Arrastra una ficha o usa las flechas para reordenar.</p>}
+          {projectGroupBy === "custom" && <div className="mt-2 flex gap-1">
+            <input value={customProjectGroupInput} onChange={(event) => setCustomProjectGroupInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); createCustomProjectGroup(); } }} placeholder="Nombre del grupo" aria-label="Nombre del nuevo grupo" className="min-w-0 flex-1 rounded border px-2 py-1 text-[10px]" />
+            <button type="button" onClick={createCustomProjectGroup} className="rounded bg-brand px-2 py-1 text-[10px] font-semibold text-white hover:bg-brand-hover" title="Crear grupo"><Plus className="h-3 w-3" /></button>
+          </div>}
         </div>
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {projectGroups.map((group) => <div key={group.label || "manual"}>
@@ -773,6 +811,10 @@ export default function ProjectsPage() {
                 <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
                 <span className="text-xs font-medium truncate flex-1">{p.name}</span>
                 <span className="text-[9px] text-muted-foreground">{getProgress(p)}%</span>
+                {projectGroupBy === "custom" && <select aria-label={`Grupo de ${p.name}`} value={p.customGroup || ""} onClick={(event) => event.stopPropagation()} onChange={(event) => { event.stopPropagation(); assignProjectToGroup(p.id, event.target.value); }} className="max-w-[82px] rounded border bg-white px-1 py-0.5 text-[9px] text-muted-foreground">
+                  <option value="">Sin grupo</option>
+                  {customProjectGroups.map((groupName) => <option key={groupName} value={groupName}>{groupName}</option>)}
+                </select>}
                 <span className="flex shrink-0 flex-col -my-1">
                   <button type="button" aria-label={`Subir ${p.name}`} title="Subir proyecto" disabled={projectGroupBy !== "manual" || manualIndex <= 0} onClick={(event) => { event.stopPropagation(); moveProjectInList(p.id, -1); }} className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"><ChevronUp className="h-3 w-3" /></button>
                   <button type="button" aria-label={`Bajar ${p.name}`} title="Bajar proyecto" disabled={projectGroupBy !== "manual" || manualIndex === projects.length - 1} onClick={(event) => { event.stopPropagation(); moveProjectInList(p.id, 1); }} className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"><ChevronDown className="h-3 w-3" /></button>
