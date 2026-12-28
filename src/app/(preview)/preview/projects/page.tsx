@@ -416,20 +416,24 @@ export default function ProjectsPage() {
     const nextDevelopments = [development, ...previousDevelopments.filter((item) => item.id !== development.id)];
     const remainingProjects = latestProjects.filter((item) => item.id !== projectToMove.id);
 
-    // Confirm both storage writes before changing sections. saveToStorage
-    // intentionally absorbs browser quota errors, so read-back is needed here.
-    saveDevelopments(nextDevelopments);
-    const developmentWasSaved = loadDevelopments().some((item) => item.id === development.id);
-    if (!developmentWasSaved) {
-      notify("No se pudo guardar en Desarrollos. Revisa el espacio disponible del navegador e inténtalo de nuevo.");
-      return;
-    }
-
+    // Remove the source first so a project with large attachments does not
+    // need to fit twice in localStorage at the same time. If the destination
+    // write fails, restore the exact source list before reporting the error.
     saveToStorage("projects_v3", remainingProjects);
     const projectWasRemoved = !loadFromStorage<Project[]>("projects_v3", []).some((item) => item.id === projectToMove.id);
     if (!projectWasRemoved) {
-      saveDevelopments(previousDevelopments);
-      notify("No se pudo completar el traslado. El proyecto sigue en Proyectos.");
+      notify("No se pudo liberar espacio para el traslado. El proyecto sigue en Proyectos.");
+      return;
+    }
+
+    saveDevelopments(nextDevelopments);
+    const developmentWasSaved = loadDevelopments().some((item) => item.id === development.id);
+    if (!developmentWasSaved) {
+      saveToStorage("projects_v3", latestProjects);
+      const projectWasRestored = loadFromStorage<Project[]>("projects_v3", []).some((item) => item.id === projectToMove.id);
+      notify(projectWasRestored
+        ? "No se pudo guardar en Desarrollos. Restauré la ficha en Proyectos."
+        : "No se pudo confirmar el guardado. Revisa la ficha en Proyectos antes de volver a intentarlo.");
       return;
     }
 
