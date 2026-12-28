@@ -122,7 +122,26 @@ export default function ProjectsPage() {
   const [editProjectForm, setEditProjectForm] = useState({ name: "", description: "", color: "" });
   const [projectSearch, setProjectSearch] = useState("");
 
-  useEffect(() => { setProjects(loadFromStorage("projects_v3", SEED)); }, []);
+  useEffect(() => {
+    const refreshProjects = () => setProjects(loadFromStorage("projects_v3", SEED));
+    refreshProjects();
+
+    // Cloud sync can replace workspace data after this page has mounted.
+    // Keep the visible list aligned with the latest persisted project records.
+    const onLocalChange = (event: Event) => {
+      const key = (event as CustomEvent<{ key?: string }>).detail?.key;
+      if (key === "projects_v3" || key === "__cloud_sync__") refreshProjects();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key?.endsWith("_projects_v3") || event.key === "localrank_projects_v3") refreshProjects();
+    };
+    window.addEventListener("localrank-storage", onLocalChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("localrank-storage", onLocalChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   /** Functional save — always operates on the latest state to avoid stale-closure bugs */
   function save(updater: Project[] | ((prev: Project[]) => Project[])) {
@@ -347,6 +366,16 @@ export default function ProjectsPage() {
   }
 
   function moveProjectToDevelopment(projectToMove: Project) {
+    // Resolve by ID from storage at click time. The component may have mounted
+    // before a cloud pull or another tab updated the project's details.
+    const latestProjects = loadFromStorage<Project[]>("projects_v3", SEED);
+    const latestProject = latestProjects.find((item) => item.id === projectToMove.id);
+    if (!latestProject) {
+      setProjects(latestProjects);
+      notify("No encontré esta ficha en el espacio actual. Actualicé la lista, vuelve a intentarlo.");
+      return;
+    }
+    projectToMove = latestProject;
     const { developmentData, ...projectSnapshot } = projectToMove;
     const tasksAsActions: DevelopmentItem["actions"] = (projectToMove.tasks || []).map((task) => ({ id: task.id || generateId(), title: task.title, done: task.done, dueDate: task.dueDate }));
     const existing = developmentData || makeNewDevelopment({
@@ -385,7 +414,7 @@ export default function ProjectsPage() {
     };
     const previousDevelopments = loadDevelopments();
     const nextDevelopments = [development, ...previousDevelopments.filter((item) => item.id !== development.id)];
-    const remainingProjects = projects.filter((item) => item.id !== projectToMove.id);
+    const remainingProjects = latestProjects.filter((item) => item.id !== projectToMove.id);
 
     // Confirm both storage writes before changing sections. saveToStorage
     // intentionally absorbs browser quota errors, so read-back is needed here.
