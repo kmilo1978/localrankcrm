@@ -123,6 +123,8 @@ export default function ProjectsPage() {
   const [editProjectForm, setEditProjectForm] = useState({ name: "", description: "", color: "" });
   const [projectSearch, setProjectSearch] = useState("");
   const [projectGroupBy, setProjectGroupBy] = useState<ProjectGroupBy>("manual");
+  const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
+  const [dropTargetProjectId, setDropTargetProjectId] = useState<string | null>(null);
 
   useEffect(() => {
     const refreshProjects = () => setProjects(loadFromStorage("projects_v3", SEED));
@@ -470,6 +472,21 @@ export default function ProjectsPage() {
     });
   }
 
+  function moveProjectBefore(sourceId: string, targetId: string) {
+    if (sourceId === targetId) return;
+    save((current) => {
+      const sourceIndex = current.findIndex((item) => item.id === sourceId);
+      const targetIndex = current.findIndex((item) => item.id === targetId);
+      if (sourceIndex < 0 || targetIndex < 0) return current;
+      const next = [...current];
+      const [source] = next.splice(sourceIndex, 1);
+      if (!source) return current;
+      const adjustedTargetIndex = next.findIndex((item) => item.id === targetId);
+      next.splice(adjustedTargetIndex, 0, source);
+      return next;
+    });
+  }
+
   // Tasks
   function addTask() {
     if (!taskInput.trim()) return;
@@ -718,6 +735,7 @@ export default function ProjectsPage() {
               <option value="tag">Agrupar por primera etiqueta</option>
             </select>
           </label>
+          {projectGroupBy === "manual" && <p className="mt-1 text-[9px] text-muted-foreground">Arrastra una ficha o usa las flechas para reordenar.</p>}
         </div>
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {projectGroups.map((group) => <div key={group.label || "manual"}>
@@ -725,7 +743,32 @@ export default function ProjectsPage() {
           {group.items.map((p) => {
             const manualIndex = projects.findIndex((item) => item.id === p.id);
             return (
-            <div key={p.id} className={`rounded-lg px-2.5 py-2 cursor-pointer transition-colors ${selectedProject === p.id ? "bg-brand/10 border border-brand/20" : "hover:bg-gray-100"}`} onClick={() => { setSelectedProject(p.id); setSelectedSub(null); }}>
+            <div
+              key={p.id}
+              draggable={projectGroupBy === "manual"}
+              onDragStart={(event) => {
+                if (projectGroupBy !== "manual") return;
+                setDraggingProjectId(p.id);
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", p.id);
+              }}
+              onDragOver={(event) => {
+                if (projectGroupBy !== "manual" || !draggingProjectId || draggingProjectId === p.id) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setDropTargetProjectId(p.id);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                const sourceId = event.dataTransfer.getData("text/plain") || draggingProjectId;
+                if (sourceId && projectGroupBy === "manual") moveProjectBefore(sourceId, p.id);
+                setDraggingProjectId(null);
+                setDropTargetProjectId(null);
+              }}
+              onDragEnd={() => { setDraggingProjectId(null); setDropTargetProjectId(null); }}
+              className={`rounded-lg border px-2.5 py-2 cursor-pointer transition-colors ${selectedProject === p.id ? "border-brand/20 bg-brand/10" : "border-transparent hover:bg-gray-100"} ${draggingProjectId === p.id ? "opacity-45" : ""} ${dropTargetProjectId === p.id ? "border-brand border-dashed bg-brand/5" : ""}`}
+              onClick={() => { setSelectedProject(p.id); setSelectedSub(null); }}
+            >
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
                 <span className="text-xs font-medium truncate flex-1">{p.name}</span>
