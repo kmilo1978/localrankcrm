@@ -10,6 +10,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Captcha } from "@/components/captcha";
 
+function getSafeNextPath(): string | null {
+  if (typeof window === "undefined") return null;
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/login") || next.includes("\\")) return null;
+  try {
+    const target = new URL(next, window.location.origin);
+    if (target.origin !== window.location.origin) return null;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -35,7 +48,7 @@ export default function LoginPage() {
       );
       return;
     }
-    router.push("/inbox");
+    router.push(getSafeNextPath() || "/inbox");
     router.refresh();
   }
 
@@ -43,7 +56,7 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      await signIn.social({ provider: "google", callbackURL: "/dashboard" });
+      await signIn.social({ provider: "google", callbackURL: getSafeNextPath() || "/dashboard" });
     } catch {
       setError("Error al conectar con Google. Verifica la configuración.");
       setLoading(false);

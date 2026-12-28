@@ -211,19 +211,25 @@ export function CloudSyncStatus({ compact = false }: { compact?: boolean } = {})
   }, [pullIfNewer, pushToCloud]);
 
   const Icon = state === "offline" || state === "auth" ? CloudOff : state === "syncing" ? RefreshCw : Cloud;
+  const handleSyncClick = () => {
+    if (state === "auth") {
+      const next = `${window.location.pathname}${window.location.search}`;
+      window.location.assign(`/login?next=${encodeURIComponent(next)}`);
+      return;
+    }
+    if (hasRemoteUpdate) {
+      setHasRemoteUpdate(false);
+      window.location.reload();
+      return;
+    }
+    void pullIfNewer(true);
+  };
 
   if (compact) {
     return (
       <button
         type="button"
-        onClick={() => {
-          if (hasRemoteUpdate) {
-            setHasRemoteUpdate(false);
-            window.location.reload();
-            return;
-          }
-          void pullIfNewer(true);
-        }}
+        onClick={handleSyncClick}
         className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors ${
           hasRemoteUpdate
             ? "bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-300/60"
@@ -252,20 +258,13 @@ export function CloudSyncStatus({ compact = false }: { compact?: boolean } = {})
   return (
     <button
       type="button"
-      onClick={() => {
-        if (hasRemoteUpdate) {
-          setHasRemoteUpdate(false);
-          window.location.reload();
-          return;
-        }
-        void pullIfNewer(true);
-      }}
+        onClick={handleSyncClick}
       className={`flex w-full items-center gap-[10px] rounded-lg px-3 py-1.5 text-[11px] font-medium transition-colors ${
         hasRemoteUpdate
           ? "bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
           : "text-white/80 hover:bg-white/10 hover:text-white"
       }`}
-      title={hasRemoteUpdate ? "Hay cambios nuevos de otro dispositivo. Clic para recargar." : "Sincronizar ahora con Supabase (PC y móvil)"}
+      title={state === "auth" ? "Inicia sesión para sincronizar tus dispositivos." : hasRemoteUpdate ? "Hay cambios nuevos de otro dispositivo. Clic para recargar." : "Sincronizar ahora con Supabase (PC y móvil)"}
     >
       <Icon className={`h-[14px] w-[14px] shrink-0 ${state === "syncing" ? "animate-spin" : state === "synced" ? "text-emerald-300" : "text-amber-300"}`} strokeWidth={1.7} />
       <span className="flex-1 text-left truncate">

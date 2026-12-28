@@ -46,8 +46,10 @@ export function middleware(request: NextRequest) {
                           request.cookies.get("__Secure-better-auth.session_token");
     
     if (!sessionCookie?.value) {
-      // No session — redirect to login (or preview for now)
-      const loginUrl = new URL("/preview/dashboard", request.url);
+      // Keep protected navigation on an explicit sign-in path instead of
+      // silently dropping the user into preview mode.
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
       return NextResponse.redirect(loginUrl);
     }
   }
