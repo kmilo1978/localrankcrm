@@ -387,7 +387,10 @@ export default function ProjectsPage() {
     setSelectedProject(null);
     setSelectedSub(null);
     notify("Ficha trasladada a Desarrollos con su información y enlaces");
-    window.location.assign("/developments");
+    const developmentsRoute = window.location.pathname.startsWith("/preview/")
+      ? "/preview/developments"
+      : "/developments";
+    window.location.assign(developmentsRoute);
   }
 
   function deleteSubProject(spId: string) {
