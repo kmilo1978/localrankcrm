@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Bot, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Circle, Copy, Edit3, ExternalLink, FileText, FolderKanban, FolderGit2, FolderPlus, ImagePlus, LayoutDashboard, Paperclip, Plus, Send, Sparkles, Trash2, UserPlus, Users, X } from "lucide-react";
 import { loadFromStorage, saveToStorage, generateId } from "@/lib/local-storage";
 import { type DevelopmentItem, makeNewDevelopment, loadDevelopments, normalizePublicUrl, saveDevelopments } from "@/lib/developments-store";
@@ -88,6 +89,7 @@ const SEED: Project[] = [
 ];
 
 export default function ProjectsPage() {
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
   const [selectedSub, setSelectedSub] = useState<string | null>(null);
@@ -381,13 +383,27 @@ export default function ProjectsPage() {
       lastTouchedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    const savedDevelopments = loadDevelopments().filter((item) => item.id !== development.id);
-    saveDevelopments([development, ...savedDevelopments]);
-    // Persist both sides synchronously before navigating away. State-updater
-    // callbacks can be deferred by React, which risks leaving the project in
-    // its old section when the full-page navigation happens immediately.
+    const previousDevelopments = loadDevelopments();
+    const nextDevelopments = [development, ...previousDevelopments.filter((item) => item.id !== development.id)];
     const remainingProjects = projects.filter((item) => item.id !== projectToMove.id);
+
+    // Confirm both storage writes before changing sections. saveToStorage
+    // intentionally absorbs browser quota errors, so read-back is needed here.
+    saveDevelopments(nextDevelopments);
+    const developmentWasSaved = loadDevelopments().some((item) => item.id === development.id);
+    if (!developmentWasSaved) {
+      notify("No se pudo guardar en Desarrollos. Revisa el espacio disponible del navegador e inténtalo de nuevo.");
+      return;
+    }
+
     saveToStorage("projects_v3", remainingProjects);
+    const projectWasRemoved = !loadFromStorage<Project[]>("projects_v3", []).some((item) => item.id === projectToMove.id);
+    if (!projectWasRemoved) {
+      saveDevelopments(previousDevelopments);
+      notify("No se pudo completar el traslado. El proyecto sigue en Proyectos.");
+      return;
+    }
+
     setProjects(remainingProjects);
     setSelectedProject(null);
     setSelectedSub(null);
@@ -395,7 +411,7 @@ export default function ProjectsPage() {
     const developmentsRoute = window.location.pathname.startsWith("/preview/")
       ? "/preview/developments"
       : "/developments";
-    window.location.assign(developmentsRoute);
+    router.push(developmentsRoute);
   }
 
   function deleteSubProject(spId: string) {
