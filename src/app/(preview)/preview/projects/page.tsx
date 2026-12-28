@@ -383,7 +383,12 @@ export default function ProjectsPage() {
     };
     const savedDevelopments = loadDevelopments().filter((item) => item.id !== development.id);
     saveDevelopments([development, ...savedDevelopments]);
-    save((previous) => previous.filter((item) => item.id !== projectToMove.id));
+    // Persist both sides synchronously before navigating away. State-updater
+    // callbacks can be deferred by React, which risks leaving the project in
+    // its old section when the full-page navigation happens immediately.
+    const remainingProjects = projects.filter((item) => item.id !== projectToMove.id);
+    saveToStorage("projects_v3", remainingProjects);
+    setProjects(remainingProjects);
     setSelectedProject(null);
     setSelectedSub(null);
     notify("Ficha trasladada a Desarrollos con su información y enlaces");
