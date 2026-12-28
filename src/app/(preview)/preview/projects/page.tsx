@@ -36,6 +36,7 @@ type ProjectNote = { id: string; text: string; author: string; date: string };
 type ProjectUpdate = { id: string; text: string; createdAt: string; kind?: "done" | "pending" };
 type ProjectDailyLog = { id: string; date: string; hours: number; status: "completed" | "in_progress" | "unfinished"; note: string };
 type ProjectScale = "focus" | "queue" | "parking" | "done";
+type ProjectGroupBy = "manual" | "category" | "scale" | "tag";
 type ProjectTask = { id: string; title: string; done: boolean; assignee: string; dueDate?: string };
 type ProjectSection = { id: string; title: string; content: string; type: "text" | "list" | "link" };
 type ProjectFile = { id: string; name: string; data: string; addedAt: string };
@@ -121,6 +122,7 @@ export default function ProjectsPage() {
   const [editingProject, setEditingProject] = useState(false);
   const [editProjectForm, setEditProjectForm] = useState({ name: "", description: "", color: "" });
   const [projectSearch, setProjectSearch] = useState("");
+  const [projectGroupBy, setProjectGroupBy] = useState<ProjectGroupBy>("manual");
 
   useEffect(() => {
     const refreshProjects = () => setProjects(loadFromStorage("projects_v3", SEED));
@@ -341,7 +343,7 @@ export default function ProjectsPage() {
     const extraLinks = filledExtraLinks.map((link) => ({ ...link, label: link.label.trim(), url: normalizePublicUrl(link.url) || "" }));
     if (extraLinks.some((link) => !link.label || !link.url)) { notify("Completa la etiqueta y la URL de cada enlace adicional"); return; }
     const p: Project = { id: generateId(), name: form.name, description: form.description, color: form.color, subProjects: [], tasks: form.tasks, notes: form.notes.trim() ? [{ id: generateId(), text: form.notes.trim(), author: "Agente", date }] : [], sections: features.length ? [{ id: generateId(), title: "Características principales", content: features.map((feature) => `• ${feature}`).join("\n") + (form.nextStep ? `\n\nSiguiente paso: ${form.nextStep}` : ""), type: "text" }] : [], files: [], team: [], createdAt: date, progress: form.progress, scale: form.scale, showOnDashboard: form.showOnDashboard, category: form.category, tags: form.tags.split(",").map(t => t.trim()).filter(Boolean), webUrl: form.webUrl, githubUrl: form.githubUrl, extraLinks, mainFeatures: features, nextStep: form.nextStep };
-    save(prev => [...prev, p]);
+    save(prev => [p, ...prev]);
     setSelectedProject(p.id); setSelectedSub(null);
     resetProjectForm(); setShowNewProject(false); notify("Proyecto creado");
   }
@@ -454,7 +456,18 @@ export default function ProjectsPage() {
 
   function duplicateProject(p: Project) {
     const copy: Project = { ...p, id: generateId(), name: p.name + " (copia)", subProjects: p.subProjects.map(sp => ({ ...sp, id: generateId(), tasks: sp.tasks.map(t => ({ ...t, id: generateId(), done: false })) })), tasks: p.tasks.map(t => ({ ...t, id: generateId(), done: false })), createdAt: new Date().toISOString().split("T")[0]! };
-    save(prev => [...prev, copy]); notify("Proyecto duplicado");
+    save(prev => [copy, ...prev]); notify("Proyecto duplicado");
+  }
+
+  function moveProjectInList(projectId: string, direction: -1 | 1) {
+    save((current) => {
+      const index = current.findIndex((item) => item.id === projectId);
+      const nextIndex = index + direction;
+      if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return current;
+      const next = [...current];
+      [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
+      return next;
+    });
   }
 
   // Tasks
@@ -670,6 +683,21 @@ export default function ProjectsPage() {
   const filteredProjects = projectSearch
     ? projects.filter(p => p.name.toLowerCase().includes(projectSearch.toLowerCase()) || p.description.toLowerCase().includes(projectSearch.toLowerCase()))
     : projects;
+  const projectGroups = (() => {
+    if (projectGroupBy === "manual") return [{ label: "", items: filteredProjects }];
+    const groups = new Map<string, Project[]>();
+    for (const item of filteredProjects) {
+      const label = projectGroupBy === "category"
+        ? item.category?.trim() || "Sin categoría"
+        : projectGroupBy === "scale"
+          ? PROJECT_SCALE_LABELS[item.scale || "parking"]
+          : item.tags?.[0]?.trim() || "Sin etiqueta";
+      groups.set(label, [...(groups.get(label) || []), item]);
+    }
+    return [...groups.entries()]
+      .sort(([left], [right]) => left.localeCompare(right, "es", { sensitivity: "base" }))
+      .map(([label, items]) => ({ label, items }));
+  })();
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -681,14 +709,31 @@ export default function ProjectsPage() {
         </div>
         <div className="px-2 pt-2">
           <input value={projectSearch} onChange={e => setProjectSearch(e.target.value)} placeholder="Buscar..." className="w-full rounded border px-2 py-1 text-[10px] focus:border-brand focus:outline-none" />
+          <label className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <span className="shrink-0">Organizar</span>
+            <select value={projectGroupBy} onChange={(event) => setProjectGroupBy(event.target.value as ProjectGroupBy)} className="min-w-0 flex-1 rounded border bg-white px-1.5 py-1 text-[10px] text-foreground" aria-label="Organizar proyectos">
+              <option value="manual">Orden manual</option>
+              <option value="category">Agrupar por categoría</option>
+              <option value="scale">Agrupar por escala</option>
+              <option value="tag">Agrupar por primera etiqueta</option>
+            </select>
+          </label>
         </div>
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
-          {filteredProjects.map(p => (
+          {projectGroups.map((group) => <div key={group.label || "manual"}>
+          {group.label && <h3 className="sticky top-0 z-10 mb-1 mt-2 rounded bg-gray-100 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{group.label} <span className="font-normal">({group.items.length})</span></h3>}
+          {group.items.map((p) => {
+            const manualIndex = projects.findIndex((item) => item.id === p.id);
+            return (
             <div key={p.id} className={`rounded-lg px-2.5 py-2 cursor-pointer transition-colors ${selectedProject === p.id ? "bg-brand/10 border border-brand/20" : "hover:bg-gray-100"}`} onClick={() => { setSelectedProject(p.id); setSelectedSub(null); }}>
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
                 <span className="text-xs font-medium truncate flex-1">{p.name}</span>
                 <span className="text-[9px] text-muted-foreground">{getProgress(p)}%</span>
+                <span className="flex shrink-0 flex-col -my-1">
+                  <button type="button" aria-label={`Subir ${p.name}`} title="Subir proyecto" disabled={projectGroupBy !== "manual" || manualIndex <= 0} onClick={(event) => { event.stopPropagation(); moveProjectInList(p.id, -1); }} className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"><ChevronUp className="h-3 w-3" /></button>
+                  <button type="button" aria-label={`Bajar ${p.name}`} title="Bajar proyecto" disabled={projectGroupBy !== "manual" || manualIndex === projects.length - 1} onClick={(event) => { event.stopPropagation(); moveProjectInList(p.id, 1); }} className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"><ChevronDown className="h-3 w-3" /></button>
+                </span>
               </div>
               {selectedProject === p.id && p.subProjects.length > 0 && (
                 <div className="ml-4 mt-1 space-y-0.5">
@@ -700,7 +745,8 @@ export default function ProjectsPage() {
                 </div>
               )}
             </div>
-          ))}
+          );})}
+          </div>)}
         </div>
       </div>
 
